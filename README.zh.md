@@ -12,53 +12,45 @@
 </p>
 
 <p align="center">
-  一款桌面应用，用于从热门网站下载视频和音频。基于 yt-dlp 和 PyQt6。
+  基于 yt-dlp 和 PyQt6 的桌面应用，可下载视频、音频和封面。
 </p>
 
-<p align="center">
-  <a href="https://github.com/Magerko/universal-media-downloader/stargazers"><img alt="星标" src="https://img.shields.io/github/stars/Magerko/universal-media-downloader?style=for-the-badge&amp;label=%E6%98%9F%E6%A0%87&amp;labelColor=1f2430&amp;logo=github&amp;color=f5b301"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases"><img alt="下载" src="https://img.shields.io/github/downloads/Magerko/universal-media-downloader/total?style=for-the-badge&amp;label=%E4%B8%8B%E8%BD%BD&amp;labelColor=1f2430&amp;color=2ea44f"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases/latest"><img alt="版本" src="https://img.shields.io/github/v/release/Magerko/universal-media-downloader?style=for-the-badge&amp;label=%E7%89%88%E6%9C%AC&amp;labelColor=1f2430&amp;color=3b82f6"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/actions/workflows/build.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Magerko/universal-media-downloader/build.yml?branch=main&amp;style=for-the-badge&amp;label=CI&amp;labelColor=1f2430&amp;logo=githubactions&amp;logoColor=white"></a>
-  <br>
-  <a href="https://github.com/Magerko/universal-media-downloader/forks"><img alt="复刻" src="https://img.shields.io/github/forks/Magerko/universal-media-downloader?style=for-the-badge&amp;label=%E5%A4%8D%E5%88%BB&amp;labelColor=1f2430&amp;color=8b5cf6"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/commits/main"><img alt="最近更新" src="https://img.shields.io/github/last-commit/Magerko/universal-media-downloader/main?style=for-the-badge&amp;label=%E6%9C%80%E8%BF%91%E6%9B%B4%E6%96%B0&amp;labelColor=1f2430&amp;color=0ea5e9"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases/latest"><img alt="平台" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows-64748b?style=for-the-badge&amp;label=%E5%B9%B3%E5%8F%B0&amp;labelColor=1f2430&amp;color=64748b"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/blob/main/LICENSE"><img alt="许可证" src="https://img.shields.io/github/license/Magerko/universal-media-downloader?style=for-the-badge&amp;label=%E8%AE%B8%E5%8F%AF%E8%AF%81&amp;labelColor=1f2430&amp;color=64748b"></a>
-</p>
+## 此版本的新增功能
 
-## 下载 Windows 版
+本版本由 [smilekritik](https://github.com/smilekritik) 维护，基于 [Magerko 的 Universal Media Downloader](https://github.com/Magerko/universal-media-downloader)。
 
-**[下载最新版本](https://github.com/Magerko/universal-media-downloader/releases/latest)**，然后运行 `UniversalMediaDownloader-<版本>-setup.exe`。
+- **下载前选择格式。** 在主界面选择视频、音频、封面和字幕。展开格式列表即可比较分辨率、帧率、编码、语言、码率和预计文件大小。
+- **在 Windows 上下载电影和剧集。** 在支持的 KinoSave 和 Yummy Anime 页面上，选择播放器、配音、单集或整季。整季会存入独立文件夹。
+- **自动切换播放器。** 下载失败时，应用会查找相同剧集和音轨，并保留画质上限。选择最高 1080p 时也可下载 720p。播放器顺序取决于最近的结果，可在设置中查看。
+- **三种 Coub 模式。** 默认保存一次播放的视频，也可循环视频直到音频结束，或一次下载并保存两个版本。
+- **下载记录与账号设置。** 下载项显示检测到的实际音视频参数。历史记录可切换表格和卡片视图。分步向导可帮助选择浏览器配置文件或 cookies.txt。
 
-- 无需 Python、FFmpeg 或管理员权限：FFmpeg 已内置，应用安装到你的用户目录。
-- 不想用安装程序？同一发布页中还有便携版压缩包 `UniversalMediaDownloader-windows-x64.zip`。
-- 安装程序没有代码签名，因此首次运行时 Windows SmartScreen 可能会弹出警告。请点击“更多信息”，再点击“仍要运行”。
-- 应用启动时会检查新版本并提供下载链接。每个版本都附带最新的 yt-dlp，因此更新也能修复已失效的网站。
+## Windows 版本
+
+查看[此分支的发布页面](https://github.com/smilekritik/universal-media-downloader/releases)或 [GitHub Actions 构建记录](https://github.com/smilekritik/universal-media-downloader/actions)。如果尚无可用的安装包，请按下文说明从源码运行。应用内的更新检查仍指向原项目的发布页面。
+
+自动选择播放器需要 Microsoft Edge WebView2 Runtime。可用性取决于网页和音轨。受 DRM 保护或要求单独登录的媒体可能无法下载。
 
 ## 功能
 
-- **支持众多网站**：YouTube、TikTok、Instagram、VK、RuTube、Twitch、Kick、Kinopoisk，以及 yt-dlp 支持的所有网站
-- **画质**：可为每个网站设置默认画质，也可为单个视频选择具体格式
-- **播放列表**：添加整个播放列表，或只添加链接指向的那一个视频
-- **按时间裁剪**：只下载需要的片段
-- **音频**：提取为 MP3（192 kbps）
-- **并行下载**，可限制速度，并提供“重试所有失败项”
-- **字幕**：可选择语言
-- **网络**：支持代理；证书验证默认开启，除非你自己关闭
-- **Cookie**：来自文件或浏览器
-- **下载历史**
-- **拖放**链接和 `.txt` 文件
-- **主题**：深色和浅色
-- **界面语言**：英语、俄语、乌克兰语、简体中文，另有法语和西班牙语。默认使用系统语言，否则使用英语。
+- 支持 YouTube、TikTok、Instagram、VK、RuTube、Twitch、Kick 等 yt-dlp 支持的网站。
+- 可添加播放列表、拖放链接和 `.txt` 文件、按时间裁剪视频以及限制并行下载速度。
+- 可保留原始音频或转换为 128、192 或 320 kbps 的 MP3。
+- 可选亮色或暗色主题，界面支持简体中文、英语、俄语、乌克兰语、法语和西班牙语。
 
 ## 从源码运行
 
 需要 Python 3.10+。
 
 ```bash
-git clone https://github.com/Magerko/universal-media-downloader.git
+git clone https://github.com/smilekritik/universal-media-downloader.git
 cd universal-media-downloader
+```
+
+如需使用 Windows x64 播放器，请在启动应用或使用 PyInstaller 打包前，从项目根目录运行以下命令。脚本会从 NuGet 下载固定版本的 Microsoft.Web.WebView2，验证 SHA-256 并将播放器编译到 `vendor/player`。备用的 Qt WebEngine 播放器功能有限。
+
+```powershell
+powershell.exe -NoProfile -File tools/build-player.ps1
 ```
 
 使用 [uv](https://docs.astral.sh/uv/#installation)：
@@ -116,21 +108,15 @@ curl -fsSL https://deno.land/install.sh | sh  # macOS / Linux
 
 ## 使用方法
 
-1. 粘贴链接，然后按回车键或点击“+”按钮。
-2. 如有需要，在“设置”中调整画质、网络和字幕选项。
-3. 点击“全部下载”。
-
-也可以把链接或 `.txt` 文件拖到窗口中，或使用“粘贴”按钮。
+1. 选择视频、音频或封面并粘贴链接。按 Enter 立即下载，或将任务添加到队列。
+2. 打开格式列表并选择视频和音轨。≈ 表示预计大小。下载封面时可选择分辨率。
+3. 在受支持的电影或剧集页面上选择配音或集数。也可以手动打开播放器。
 
 ## 截图
 
-<p align="center">
-  <img src="screenshots/main.PNG" alt="主界面" width="600">
-</p>
+![示例视频格式和音轨选择](screenshots/formats-en.png)
 
-<p align="center">
-  <img src="screenshots/settings.PNG" alt="设置" width="600">
-</p>
+![下载界面，最高画质为 1080p](screenshots/downloads-en.png)
 
 ## 项目结构
 
@@ -147,6 +133,7 @@ curl -fsSL https://deno.land/install.sh | sh  # macOS / Linux
 │   ├── translation.py      # 本地化
 │   └── version.py          # 应用版本
 ├── assets/                 # 图标、徽标和翻译（en、ru、uk、zh、fr、es）
+├── tools/                  # WebView2 (Windows x64)
 ├── tests/                  # pytest
 ├── main.py                 # 入口
 ├── requirements.txt        # Python 依赖
@@ -161,9 +148,11 @@ curl -fsSL https://deno.land/install.sh | sh  # macOS / Linux
 
 ## 反馈
 
-发现错误或想要新功能？请[提交 issue](https://github.com/Magerko/universal-media-downloader/issues)。报告错误时，请附上应用版本（“关于”页）、出错的链接（如果是公开的）以及日志末尾（“打开日志”按钮；设置 `UMD_DEBUG=1` 可获得详细日志）。新闻和更新：[Telegram](https://t.me/magerdev1)。欢迎提交 Pull Request。
+欢迎在本仓库提交拉取请求。如果原版也出现相同问题，请前往[原项目的问题跟踪页](https://github.com/Magerko/universal-media-downloader/issues)。分享日志前请移除私人链接、Cookie 和令牌。
 
 ## 作者
+
+本版本由 [@smilekritik](https://github.com/smilekritik) 维护。
 
 **Magerko** · [Telegram](https://t.me/magerdev1) · 支持项目：[DonatePay](https://donatepay.eu/don/34347) · [乌克兰格里夫纳](https://donatello.to/magerdev1)
 

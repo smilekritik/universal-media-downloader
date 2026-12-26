@@ -12,53 +12,45 @@
 </p>
 
 <p align="center">
-  A desktop app for downloading video and audio from popular sites. Built on yt-dlp and PyQt6.
+  A desktop downloader for video, audio and thumbnails, built with yt-dlp and PyQt6.
 </p>
 
-<p align="center">
-  <a href="https://github.com/Magerko/universal-media-downloader/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Magerko/universal-media-downloader?style=for-the-badge&amp;label=Stars&amp;labelColor=1f2430&amp;logo=github&amp;color=f5b301"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Magerko/universal-media-downloader/total?style=for-the-badge&amp;label=Downloads&amp;labelColor=1f2430&amp;color=2ea44f"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Magerko/universal-media-downloader?style=for-the-badge&amp;label=Release&amp;labelColor=1f2430&amp;color=3b82f6"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/actions/workflows/build.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Magerko/universal-media-downloader/build.yml?branch=main&amp;style=for-the-badge&amp;label=CI&amp;labelColor=1f2430&amp;logo=githubactions&amp;logoColor=white"></a>
-  <br>
-  <a href="https://github.com/Magerko/universal-media-downloader/forks"><img alt="Forks" src="https://img.shields.io/github/forks/Magerko/universal-media-downloader?style=for-the-badge&amp;label=Forks&amp;labelColor=1f2430&amp;color=8b5cf6"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/Magerko/universal-media-downloader/main?style=for-the-badge&amp;label=Last%20commit&amp;labelColor=1f2430&amp;color=0ea5e9"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases/latest"><img alt="Platform" src="https://img.shields.io/badge/Platform-Windows-64748b?style=for-the-badge&amp;label=Platform&amp;labelColor=1f2430&amp;color=64748b"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/Magerko/universal-media-downloader?style=for-the-badge&amp;label=License&amp;labelColor=1f2430&amp;color=64748b"></a>
-</p>
+## What’s new in this fork
 
-## Download for Windows
+[smilekritik](https://github.com/smilekritik) maintains this custom version of [Magerko’s Universal Media Downloader](https://github.com/Magerko/universal-media-downloader).
 
-**[Download the latest release](https://github.com/Magerko/universal-media-downloader/releases/latest)** and run `UniversalMediaDownloader-<version>-setup.exe`.
+- **Choose before downloading.** Select video, audio or a thumbnail on the main screen. Open **Formats and sizes** for the available resolutions, codecs, frame rates, audio languages, bitrates and file size estimates. Pick subtitles next to the link.
+- **Save a film, episode or season on Windows.** Supported KinoSave and Yummy Anime pages open a picker for players, dubs and episodes. A season goes into its own folder. A 1080p limit allows 720p when that is the best available option.
+- **Retry another player.** For automatically selected downloads, the app looks for the same episode and audio track within your quality limit if a stream fails. Recent results influence player order. You can review them or turn off fallback in Settings.
+- **Control Coub playback.** Save one pass by default, repeat the picture until the soundtrack ends, or save both versions from one download.
+- **Manage downloads.** Review detected stream details on each item, switch history between a table and cards, and connect a browser profile or a cookies.txt file with a guided setup.
 
-- No Python, FFmpeg or administrator rights needed: FFmpeg is bundled and the app installs into your user profile.
-- Prefer no installer? The same release has a portable `UniversalMediaDownloader-windows-x64.zip`.
-- The installer is not code-signed, so Windows SmartScreen may show a warning the first time. Choose "More info", then "Run anyway".
-- The app checks for new releases at startup and offers a download link. Every release ships with the newest yt-dlp, so updating also fixes sites that stopped working.
+## Windows builds
+
+Check [this fork’s releases](https://github.com/smilekritik/universal-media-downloader/releases) or look for a Windows build under [Actions](https://github.com/smilekritik/universal-media-downloader/actions). If neither has a build, follow the source instructions below. The in-app release checker still points to the original project.
+
+Automatic player selection needs Microsoft Edge WebView2 Runtime. Availability varies by page and track. DRM-protected video and streams that require a separate login may be unavailable.
 
 ## Features
 
-- **Many sites**: YouTube, TikTok, Instagram, VK, RuTube, Twitch, Kick, Kinopoisk and everything else yt-dlp supports
-- **Quality**: a default per site, or pick a specific format for a single video
-- **Playlists**: add a whole playlist or only the video you linked
-- **Trim by time**: download just the part you need
-- **Audio**: extract to MP3 (192 kbps)
-- **Parallel downloads** with an optional speed limit, and "Retry all failed"
-- **Subtitles** in the languages you choose
-- **Network**: proxy support; certificate checks stay on unless you turn them off
-- **Cookies** from a file or a browser
-- **History** of downloads
-- **Drag and drop** for links and `.txt` files
-- **Themes**: dark and light
-- **Interface languages**: English, Russian, Ukrainian, Simplified Chinese, plus French and Spanish. The system language is used by default, English otherwise.
+- Download from YouTube, TikTok, Instagram, VK, RuTube, Twitch, Kick and other sites supported by yt-dlp.
+- Queue playlists, drag links or `.txt` files into the app, trim by time and limit the speed of parallel downloads.
+- Keep the original audio or convert it to MP3 at 128, 192 or 320 kbps.
+- Choose light or dark mode and use the app in English, Russian, Ukrainian, Simplified Chinese, French or Spanish.
 
 ## Running from source
 
 Requires Python 3.10+.
 
 ```bash
-git clone https://github.com/Magerko/universal-media-downloader.git
+git clone https://github.com/smilekritik/universal-media-downloader.git
 cd universal-media-downloader
+```
+
+For the Windows x64 player, run the following command from the project root before starting the app or packaging it with PyInstaller. It downloads the pinned Microsoft.Web.WebView2 SDK from NuGet, checks its SHA-256 and compiles the helper into `vendor/player`. Qt WebEngine provides a fallback with fewer playback features.
+
+```powershell
+powershell.exe -NoProfile -File tools/build-player.ps1
 ```
 
 With [uv](https://docs.astral.sh/uv/#installation):
@@ -116,21 +108,15 @@ When running from source, "Check for updates" in the About tab can update yt-dlp
 
 ## Usage
 
-1. Paste a link and press Enter or the "+" button.
-2. Adjust quality, network and subtitle options in Settings (optional).
-3. Press "Download all".
-
-You can also drop links or a `.txt` file onto the window, or use the "Paste" button.
+1. Pick **Video**, **Audio** or **Thumbnail** and paste a link. Choose **Download** or press Enter to start, or use **Add to queue** to save it for later.
+2. Open **Formats and sizes** to choose a video and a separate audio track. An approximate size is marked with ≈. For an image, choose a thumbnail size.
+3. On a supported film or series page, choose the audio track or episode. Use **Open player** for manual selection. You can also drop links or a text file onto the window.
 
 ## Screenshots
 
-<p align="center">
-  <img src="screenshots/main.PNG" alt="Main screen" width="600">
-</p>
+![Video and audio choices with sample formats](screenshots/formats-en.png)
 
-<p align="center">
-  <img src="screenshots/settings.PNG" alt="Settings" width="600">
-</p>
+![Downloads with a 1080p limit](screenshots/downloads-en.png)
 
 ## Project layout
 
@@ -147,6 +133,7 @@ You can also drop links or a `.txt` file onto the window, or use the "Paste" but
 │   ├── translation.py      # localization
 │   └── version.py          # the app version
 ├── assets/                 # icons, logos and the translations (en, ru, uk, zh, fr, es)
+├── tools/                  # WebView2 (Windows x64)
 ├── tests/                  # pytest
 ├── main.py                 # entry point
 ├── requirements.txt        # Python dependencies
@@ -161,9 +148,11 @@ You can also drop links or a `.txt` file onto the window, or use the "Paste" but
 
 ## Feedback
 
-Found a bug or want a feature? [Open an issue](https://github.com/Magerko/universal-media-downloader/issues). For a bug, please include the app version (About tab), the link that failed if it is public, and the end of the log (the "Open logs" button; set `UMD_DEBUG=1` for a detailed one). News and updates: [Telegram](https://t.me/magerdev1). Pull requests are welcome.
+For changes specific to this fork, use a pull request here. For a problem you can reproduce in the original app, see the [upstream issue tracker](https://github.com/Magerko/universal-media-downloader/issues). Remove private links, cookies and tokens from logs before sharing them.
 
 ## Author
+
+Custom version maintained by [@smilekritik](https://github.com/smilekritik).
 
 **Magerko** · [Telegram](https://t.me/magerdev1) · Support the project: [DonatePay](https://donatepay.eu/don/34347) · [in UAH](https://donatello.to/magerdev1)
 

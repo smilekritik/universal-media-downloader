@@ -12,53 +12,45 @@
 </p>
 
 <p align="center">
-  Десктопний застосунок для завантаження відео та аудіо з популярних сайтів. Працює на yt-dlp і PyQt6.
+  Програма для завантаження відео, аудіо та обкладинок на основі yt-dlp і PyQt6.
 </p>
 
-<p align="center">
-  <a href="https://github.com/Magerko/universal-media-downloader/stargazers"><img alt="Зірки" src="https://img.shields.io/github/stars/Magerko/universal-media-downloader?style=for-the-badge&amp;label=%D0%97%D1%96%D1%80%D0%BA%D0%B8&amp;labelColor=1f2430&amp;logo=github&amp;color=f5b301"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases"><img alt="Завантаження" src="https://img.shields.io/github/downloads/Magerko/universal-media-downloader/total?style=for-the-badge&amp;label=%D0%97%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B5%D0%BD%D0%BD%D1%8F&amp;labelColor=1f2430&amp;color=2ea44f"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases/latest"><img alt="Версія" src="https://img.shields.io/github/v/release/Magerko/universal-media-downloader?style=for-the-badge&amp;label=%D0%92%D0%B5%D1%80%D1%81%D1%96%D1%8F&amp;labelColor=1f2430&amp;color=3b82f6"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/actions/workflows/build.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Magerko/universal-media-downloader/build.yml?branch=main&amp;style=for-the-badge&amp;label=CI&amp;labelColor=1f2430&amp;logo=githubactions&amp;logoColor=white"></a>
-  <br>
-  <a href="https://github.com/Magerko/universal-media-downloader/forks"><img alt="Форки" src="https://img.shields.io/github/forks/Magerko/universal-media-downloader?style=for-the-badge&amp;label=%D0%A4%D0%BE%D1%80%D0%BA%D0%B8&amp;labelColor=1f2430&amp;color=8b5cf6"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/commits/main"><img alt="Оновлено" src="https://img.shields.io/github/last-commit/Magerko/universal-media-downloader/main?style=for-the-badge&amp;label=%D0%9E%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE&amp;labelColor=1f2430&amp;color=0ea5e9"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/releases/latest"><img alt="Платформа" src="https://img.shields.io/badge/%D0%9F%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-Windows-64748b?style=for-the-badge&amp;label=%D0%9F%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0&amp;labelColor=1f2430&amp;color=64748b"></a>
-  <a href="https://github.com/Magerko/universal-media-downloader/blob/main/LICENSE"><img alt="Ліцензія" src="https://img.shields.io/github/license/Magerko/universal-media-downloader?style=for-the-badge&amp;label=%D0%9B%D1%96%D1%86%D0%B5%D0%BD%D0%B7%D1%96%D1%8F&amp;labelColor=1f2430&amp;color=64748b"></a>
-</p>
+## Що додано в цій версії
 
-## Завантажити для Windows
+[smilekritik](https://github.com/smilekritik) розвиває цю версію на основі [Universal Media Downloader від Magerko](https://github.com/Magerko/universal-media-downloader).
 
-**[Завантажити останню версію](https://github.com/Magerko/universal-media-downloader/releases/latest)** і запустити `UniversalMediaDownloader-<версія>-setup.exe`.
+- **Вибір перед завантаженням.** На головному екрані виберіть відео, аудіо, обкладинку та субтитри. У списку форматів порівнюйте роздільність, частоту кадрів, кодеки, мови, бітрейт і приблизний розмір файлу.
+- **Фільми та серіали у Windows.** На підтримуваних сторінках KinoSave і Yummy Anime можна вибрати плеєр, озвучення, серію або весь сезон. Для сезону створюється окрема папка.
+- **Запасний плеєр.** Після збою програма шукає ту саму серію з тією самою доріжкою в межах заданої якості. Для обмеження до 1080p підійде й 720p. Останні результати можна переглянути в налаштуваннях.
+- **Три режими Coub.** Збережіть один прохід, повтор відео до кінця звуку або обидві версії за одне завантаження.
+- **Історія та обліковий запис.** Перемикайтеся між таблицею та картками, переглядайте визначені параметри доріжок і підключайте профіль браузера або cookies.txt за допомогою покрокового налаштування.
 
-- Python, FFmpeg і права адміністратора не потрібні: FFmpeg уже всередині, установлення йде в профіль користувача.
-- Не хочете інсталятор? У тому самому релізі є портативний архів `UniversalMediaDownloader-windows-x64.zip`.
-- Інсталятор не підписано цифровим підписом, тому під час першого запуску Windows SmartScreen може показати попередження. Натисніть «Докладніше», потім «Усе одно виконати».
-- Під час запуску застосунок перевіряє нові релізи й пропонує посилання на завантаження. У кожен реліз входить свіжий yt-dlp, тож оновлення заодно лагодить сайти, які перестали працювати.
+## Версія для Windows
+
+Перевірте [релізи цього форка](https://github.com/smilekritik/universal-media-downloader/releases) і [збірки в GitHub Actions](https://github.com/smilekritik/universal-media-downloader/actions). Якщо готових файлів ще немає, скористайтеся інструкціями нижче. Вбудована перевірка оновлень веде до релізів оригінального проєкту.
+
+Для автоматичного вибору плеєра потрібен Microsoft Edge WebView2 Runtime. Доступність залежить від сторінки та озвучення. Відео з DRM і потоки, які вимагають окремого входу, можуть бути недоступні.
 
 ## Можливості
 
-- **Багато сайтів**: YouTube, TikTok, Instagram, VK, RuTube, Twitch, Kick, Кінопошук і все, що підтримує yt-dlp
-- **Якість**: типова для кожного сайту або конкретний формат для одного відео
-- **Плейлисти**: додати весь плейлист або лише відео з посилання
-- **Обрізання за часом**: завантажити тільки потрібний уривок
-- **Аудіо**: видобування в MP3 (192 кбіт/с)
-- **Паралельні завантаження** з обмеженням швидкості та кнопкою «Повторити всі помилкові»
-- **Субтитри** вибраними мовами
-- **Мережа**: проксі; перевірка сертифікатів увімкнена, доки ви самі її не вимкнете
-- **Cookies** з файлу або браузера
-- **Історія** завантажень
-- **Drag & Drop** для посилань і `.txt` файлів
-- **Теми**: темна та світла
-- **Мови інтерфейсу**: англійська, російська, українська, спрощена китайська, а також французька та іспанська. За замовчуванням мова системи, інакше англійська.
+- Завантажуйте з YouTube, TikTok, Instagram, VK, RuTube, Twitch, Kick та інших сайтів, які підтримує yt-dlp.
+- Додавайте списки відтворення, перетягуйте посилання й файли `.txt`, обрізайте відео за часом та обмежуйте швидкість паралельних завантажень.
+- Зберігайте оригінальний звук або конвертуйте в MP3 з бітрейтом 128, 192 чи 320 кбіт/с.
+- Вибирайте світлу або темну тему. Інтерфейс доступний українською, англійською, російською, спрощеною китайською, французькою та іспанською.
 
 ## Запуск із вихідного коду
 
 Потрібен Python 3.10+.
 
 ```bash
-git clone https://github.com/Magerko/universal-media-downloader.git
+git clone https://github.com/smilekritik/universal-media-downloader.git
 cd universal-media-downloader
+```
+
+Для плеєра Windows x64 виконайте команду в корені проєкту перед запуском або збіркою через PyInstaller. Скрипт завантажить фіксовану версію Microsoft.Web.WebView2 з NuGet, перевірить SHA-256 і збере плеєр у `vendor/player`. Резервний варіант на Qt WebEngine має обмежені можливості відтворення.
+
+```powershell
+powershell.exe -NoProfile -File tools/build-player.ps1
 ```
 
 З [uv](https://docs.astral.sh/uv/#installation):
@@ -116,21 +108,15 @@ curl -fsSL https://deno.land/install.sh | sh  # macOS / Linux
 
 ## Використання
 
-1. Вставте посилання й натисніть Enter або кнопку «+».
-2. За бажання налаштуйте якість, мережу та субтитри в розділі «Налаштування».
-3. Натисніть «Завантажити все».
-
-Посилання або `.txt` файл можна також перетягнути у вікно або скористатися кнопкою «Вставити».
+1. Виберіть відео, аудіо чи обкладинку та вставте посилання. Для запуску натисніть Enter або додайте завдання до черги.
+2. У списку форматів виберіть відео та звукову доріжку. Знак ≈ позначає приблизний розмір. Для обкладинки можна вибрати роздільність.
+3. Для фільму чи серіалу виберіть озвучення або серію. Плеєр також можна відкрити вручну.
 
 ## Знімки екрана
 
-<p align="center">
-  <img src="screenshots/main.PNG" alt="Головний екран" width="600">
-</p>
+![Вибір відео й аудіо на прикладі тестових форматів](screenshots/formats-en.png)
 
-<p align="center">
-  <img src="screenshots/settings.PNG" alt="Налаштування" width="600">
-</p>
+![Завантаження з обмеженням до 1080p](screenshots/downloads-en.png)
 
 ## Структура проєкту
 
@@ -147,6 +133,7 @@ curl -fsSL https://deno.land/install.sh | sh  # macOS / Linux
 │   ├── translation.py      # локалізація
 │   └── version.py          # версія застосунку
 ├── assets/                 # іконки, логотипи та переклади (en, ru, uk, zh, fr, es)
+├── tools/                  # WebView2 (Windows x64)
 ├── tests/                  # pytest
 ├── main.py                 # точка входу
 ├── requirements.txt        # залежності Python
@@ -161,9 +148,11 @@ curl -fsSL https://deno.land/install.sh | sh  # macOS / Linux
 
 ## Зворотний зв'язок
 
-Знайшли помилку чи хочете нову функцію? [Створіть issue](https://github.com/Magerko/universal-media-downloader/issues). Для помилки вкажіть версію застосунку (вкладка «Про програму»), посилання, на якому воно зламалося, якщо воно публічне, і кінець журналу (кнопка «Відкрити логи»; для докладного журналу задайте `UMD_DEBUG=1`). Новини й оновлення: [Telegram](https://t.me/magerdev1). Pull request'и вітаються.
+Пропонуйте зміни до цієї версії через pull request у цьому репозиторії. Про помилки, які відтворюються в оригіналі, повідомляйте [автору проєкту](https://github.com/Magerko/universal-media-downloader/issues). Перед надсиланням вилучіть із журналів приватні посилання, cookies і токени.
 
 ## Автор
+
+Цю версію підтримує [@smilekritik](https://github.com/smilekritik).
 
 **Magerko** · [Telegram](https://t.me/magerdev1) · Підтримати проєкт: [DonatePay](https://donatepay.eu/don/34347) · [у гривнях](https://donatello.to/magerdev1)
 
