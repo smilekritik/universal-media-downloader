@@ -3,6 +3,10 @@ import re
 from PyQt6.QtCore import QObject, pyqtSignal
 from .threads import InfoWorker, DownloadWorker, ThumbnailWorker, is_certificate_error
 from .download_task import DownloadTask
+from .media_options import youtube_id
+from . import coub
+from .player_routing import can_switch, failure_reason, remember_result
+from .ydl_options import error_hint, subtitle_options
 from .logutil import safe_url, scrub
 
 logger = logging.getLogger(__name__)
@@ -20,6 +24,9 @@ def pool_size(parallel_downloads):
 
 class DownloadManager(QObject):
     task_added = pyqtSignal(DownloadTask)
+    player_needed = pyqtSignal(DownloadTask)
+    retry_player_requested = pyqtSignal(DownloadTask)
+    options_ready = pyqtSignal(DownloadTask)
     playlist_found = pyqtSignal(DownloadTask, str, list)
     download_started = pyqtSignal()
     all_downloads_finished = pyqtSignal()
@@ -49,7 +56,8 @@ class DownloadManager(QObject):
         total = len(self.tasks)
         done = len([t for t in self.tasks if t.status == DownloadTask.Status.COMPLETED])
         errs = len([t for t in self.tasks if t.status == DownloadTask.Status.ERROR])
-        self.summary_updated.emit(f"{done}/{total} ✓ • {errs} ⚠")
+        self.summary_updated.emit(self.translator.translate('queue_summary').format(
+            done=done, total=total, errors=errs))
         self.active_threads_changed.emit(self.active_downloads, int(self.settings.value('parallel_downloads', 2)))
 
     def _normalize_url(self, url: str) -> str:
@@ -59,15 +67,27 @@ class DownloadManager(QObject):
             return f"https://kick.com/video/{m.group(1)}"
         return u
 
-    def add_urls(self, urls):
+    def add_urls(self, urls, choice='auto', auto_start=False, show_options=False, subtitle_opts=None,
+                 *, try_player=False, coub_mode='once'):
         for url in urls:
             url = self._normalize_url(url)
-            task = DownloadTask(url)
-            task.thumbnail_load_requested.connect(self.queue_thumbnail_load)
-            self.tasks.append(task)
-            self.task_added.emit(task)
+            if coub.is_coub(url):
+                url = re.sub(r'^(https?://)www\.', r'\1', url, flags=re.I)
+            task = DownloadTask(url, choice)
+            if coub.is_coub(url) and coub_mode in coub.MODES:
+                task.coub_mode = coub_mode
+            task.auto_start = auto_start
+            task.show_options = show_options
+            task.try_player = try_player
+            self.register_task(task, subtitle_opts)
             self.fetch_video_info(task)
         self._update_summary()
+
+    def register_task(self, task, subtitle_opts=None):
+        task.subtitle_opts = subtitle_options(self.settings) if subtitle_opts is None else subtitle_opts
+        task.thumbnail_load_requested.connect(self.queue_thumbnail_load)
+        self.tasks.append(task)
+        self.task_added.emit(task)
 
     def queue_thumbnail_load(self, url, task):
         self.thumbnail_queue.append((url, task))
@@ -98,21 +118,50 @@ class DownloadManager(QObject):
 
     def on_thumbnail_finished(self, task, worker=None):
         self._thumbnail_workers.discard(worker)
+        if (worker is not None and task in self.tasks and not task.thumbnail
+                and not task.is_stop_requested() and worker.url in task.thumbnail_urls):
+            index = task.thumbnail_urls.index(worker.url) + 1
+            if index < min(len(task.thumbnail_urls), 3):
+                self.thumbnail_queue.append((task.thumbnail_urls[index], task))
         # Runs for success and failure alike, so the worker count cannot leak.
         self.active_thumbnail_workers = max(0, self.active_thumbnail_workers - 1)
         task.thumbnail_loading = False
         self.process_thumbnail_queue()
 
     def fetch_video_info(self, task):
-        worker = InfoWorker(task.url, self.settings)
-        worker.signals.info_fetched.connect(lambda info, t=task: self.on_info_fetched(t, info))
-        worker.signals.playlist_fetched.connect(lambda info, t=task: self.on_playlist_fetched(t, info))
-        worker.signals.error.connect(lambda error, t=task: self.on_info_error(t, error))
+        task.info_generation += 1
+        attempt = task.info_generation
+        video_id = youtube_id(task.url) if task.choice == 'thumbnail' else None
+        if video_id:
+            self.on_info_fetched(task, {'title': f'YouTube · {video_id}', 'id': video_id,
+                                        'extractor_key': 'YouTube'})
+            return
+        worker = InfoWorker(task.media_url or task.url, self.settings)
+        worker.referer = task.referer
+        worker.media_headers = task.media_headers
+        worker.account = not task.media_url
+        worker.thumbnail_only = task.choice == 'thumbnail'
+        # A stopped lookup can finish after a retry has cleared the stop flag.
+        def current(callback):
+            def receive(data):
+                if attempt == task.info_generation and not task.is_stop_requested():
+                    callback(task, data)
+            return receive
+        worker.signals.info_fetched.connect(current(self.on_info_fetched))
+        worker.signals.playlist_fetched.connect(current(self.on_playlist_fetched))
+        worker.signals.error.connect(current(self.on_info_error))
         self.thread_pool.start(worker)
 
     def on_info_fetched(self, task, info):
+        if task.is_stop_requested():
+            return
+        task.try_player = False
         task.update_info(info)
-        if task.auto_start:
+        if task.show_options:
+            task.auto_start = False
+            task.show_options = False
+            self.options_ready.emit(task)
+        elif task.auto_start:
             # "Retry all failed" asked for a download, not just for the info.
             task.auto_start = False
             if self.is_downloading_active:
@@ -127,6 +176,8 @@ class DownloadManager(QObject):
         Одной задачей плейлист качать нельзя: был бы общий прогресс и одно
         имя файла на всех.
         """
+        if task.is_stop_requested():
+            return
         entries = info.get('entries') or []
         urls = []
         for entry in entries:
@@ -141,21 +192,65 @@ class DownloadManager(QObject):
         # Спрашиваем до того, как очередь вырастет на несколько сотен.
         self.playlist_found.emit(task, info.get('title') or '', urls)
 
+    def _switch_source(self, task, error):
+        if not task.player_identity or is_certificate_error(error) or task.is_stop_requested():
+            return False
+        reason = failure_reason(error)
+        if not reason:
+            return False
+        remember_result(self.settings, task.url, task.player_provider, reason)
+        if not can_switch(task, self.settings):
+            if task.player_failures:
+                task.error_details = '\n'.join([*task.player_failures, task.error_details])
+            return False
+        task.player_failures.append(f'{task.player_provider} · {scrub(error)[:500]}')
+        task.close_player()
+        task.switching_player = True
+        task.auto_start = False
+        task.set_status(DownloadTask.Status.FETCHING_INFO)
+        task.info_updated.emit()
+        # A previous worker must release its slot and finish cleaning partial files first.
+        if task not in self._workers:
+            self.retry_player_requested.emit(task)
+        return True
+
     def on_info_error(self, task, error):
+        if task.is_stop_requested():
+            return
+        task.auto_start = False
         message = self.translator.translate('error_getting_info')
+        task.error_stage = 'info'
+        task.error_details = scrub(error)
+        if self._switch_source(task, error):
+            return
+        task.can_open_player = ('unsupported url' in str(error).lower()
+                                and task.url.startswith(('http://', 'https://')))
+        try_player, task.try_player = task.try_player, False
+        if try_player and task.can_open_player and not task.media_url and not is_certificate_error(error):
+            self.player_needed.emit(task)
+            return
+        if task.media_url:
+            task.can_open_player = True
+        if task.can_open_player:
+            message = self.translator.translate('player_error')
         if is_certificate_error(error):
-            message = f"{message}\n\n{self.translator.translate('cert_error_hint')}"
+            message = self.translator.translate('cert_error_hint')
+        else:
+            message = error_hint(error, self.translator, embedded=bool(task.media_url)) or message
         task.set_error(message)
         logger.error(f"Error fetching info for {safe_url(task.url)}: {scrub(error)}")
         self._update_summary()
 
     def start_all(self):
-        if self.is_downloading_active:
-            return
-
-        tasks_to_start = [t for t in self.tasks if t.status == DownloadTask.Status.PENDING]
+        for task in self.tasks:
+            if task.status == DownloadTask.Status.FETCHING_INFO and not (task.show_options or task.switching_player):
+                task.auto_start = True
+        tasks_to_start = [t for t in self.tasks if t.status == DownloadTask.Status.PENDING
+                          and not t.player_action and not t.auto_start]
         if not tasks_to_start:
-            self.status_updated.emit(self.translator.translate('no_links_to_download'))
+            if not any(t.auto_start for t in self.tasks):
+                self.status_updated.emit(self.translator.translate('no_links_to_download'))
+            self._update_summary()
             return
         self._begin_downloads(tasks_to_start)
 
@@ -199,7 +294,10 @@ class DownloadManager(QObject):
     def start_task(self, task):
         max_concurrent = int(self.settings.value('parallel_downloads', 2))
         if self.active_downloads >= max_concurrent:
+            task.auto_start = True
+            task.info_updated.emit()
             return
+        task.auto_start = False
 
         self.active_downloads += 1
         task.set_status(DownloadTask.Status.DOWNLOADING)
@@ -211,6 +309,7 @@ class DownloadManager(QObject):
             self.translator
         )
         self._workers[task] = worker
+        worker.signals.thumbnail_loaded.connect(task.set_thumbnail)
         worker.signals.finished.connect(lambda t=task: self.on_task_finished(t))
         worker.signals.error.connect(lambda error, t=task: self.on_task_error(t, error))
 
@@ -223,7 +322,10 @@ class DownloadManager(QObject):
         if task in self._workers:
             self._workers.pop(task, None)
         if task.status == DownloadTask.Status.COMPLETED:
+            remember_result(self.settings, task.url, task.player_provider, 'complete')
             task.release_resources()
+        if task.switching_player and task in self.tasks:
+            self.retry_player_requested.emit(task)
 
         if task in self._restart_after_finish:
             self._restart_after_finish.discard(task)
@@ -235,10 +337,10 @@ class DownloadManager(QObject):
             self._update_summary()
             return
 
-        pending_tasks = [t for t in self.tasks if t.status == DownloadTask.Status.PENDING]
+        pending_tasks = [t for t in self.tasks if t.auto_start and t.status == DownloadTask.Status.PENDING]
         if pending_tasks:
             self.start_task(pending_tasks[0])
-        elif self.active_downloads == 0:
+        elif self.active_downloads == 0 and not any(t.switching_player for t in self.tasks):
             self.is_downloading_active = False
             self.all_downloads_finished.emit()
         self._update_summary()
@@ -246,15 +348,20 @@ class DownloadManager(QObject):
     def on_task_error(self, task, error_msg):
         # The worker's finished signal follows and does the bookkeeping; doing
         # it here as well released the slot twice.
-        task.set_error(error_msg)
+        if task.is_stop_requested():
+            return
+        task.error_stage = 'download'
+        if not self._switch_source(task, task.error_details or error_msg):
+            task.set_error(error_msg)
 
     def stop_all(self):
-        if not self.is_downloading_active and self.active_downloads == 0:
-            return
+        self._restart_after_finish.clear()
 
         for task in self.tasks:
             if task.status in (DownloadTask.Status.FETCHING_INFO, DownloadTask.Status.DOWNLOADING,
                                DownloadTask.Status.PENDING, DownloadTask.Status.PROCESSING):
+                if task.status == DownloadTask.Status.PENDING and not task.auto_start:
+                    continue
                 task.request_stop()
                 worker = self._workers.get(task)
                 if worker:
@@ -266,16 +373,13 @@ class DownloadManager(QObject):
 
     def remove_task(self, task):
         if task in self.tasks:
+            self.tasks.remove(task)
             task.request_stop()
             self._restart_after_finish.discard(task)
             worker = self._workers.pop(task, None)
             if worker:
                 worker.cancel()
             self.thumbnail_queue = [(u, t) for u, t in self.thumbnail_queue if t is not task]
-            try:
-                self.tasks.remove(task)
-            except ValueError:
-                pass
             task.release_resources()
             self._update_summary()
 
@@ -287,11 +391,15 @@ class DownloadManager(QObject):
                 task.update_progress(task.progress, self.translator.translate('stopping_downloads'))
                 return
             task.reset_for_retry()
-            if not self.is_downloading_active:
-                self.start_all()
+            if task.video_id is None:
+                task.auto_start = True
+                task.set_status(DownloadTask.Status.FETCHING_INFO)
+                self.fetch_video_info(task)
+                self._update_summary()
+            elif not self.is_downloading_active:
+                self._begin_downloads([task])
             else:
                 self.start_task(task)
 
     def get_completed_tasks(self):
-        return [t for t in self.tasks if
-                t.status in (DownloadTask.Status.COMPLETED, DownloadTask.Status.ERROR, DownloadTask.Status.STOPPED)]
+        return [t for t in self.tasks if t.status == DownloadTask.Status.COMPLETED]

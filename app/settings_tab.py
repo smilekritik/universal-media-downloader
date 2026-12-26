@@ -4,11 +4,13 @@ import subprocess
 import sys
 import platform
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QHBoxLayout,
-                             QPushButton, QFileDialog, QCheckBox, QComboBox,
-                             QGridLayout, QFormLayout, QGroupBox, QSpinBox, QRadioButton, QWidget as QtWidget,
+                             QPushButton, QFileDialog, QCheckBox,
+                             QGridLayout, QFormLayout, QGroupBox, QWidget as QtWidget,
                              QAbstractSpinBox, QMessageBox, QLineEdit)
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
+from .account_dialog import AccountDialog, account_source
+from .controls import ComboBox, SpinBox
 from .translation import Translator
 from .theme_manager import ThemeManager
 from . import paths
@@ -117,8 +119,9 @@ class SettingsTab(QWidget):
         main_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self.create_general_settings(main_layout)
-        self.create_network_settings(main_layout)
+        self.create_account_settings(main_layout)
         self.create_download_settings(main_layout)
+        self.create_network_settings(main_layout)
         self.create_quality_settings(main_layout)
 
         self.update_translations()
@@ -131,14 +134,14 @@ class SettingsTab(QWidget):
         group_box.setObjectName('SettingsGroup')
         form_layout = QFormLayout(group_box)
 
-        self.theme_combo = QComboBox()
+        self.theme_combo = ComboBox()
         self.theme_combo.addItem('', userData='dark')
         self.theme_combo.addItem('', userData='light')
         self.theme_label = QLabel()
         self.theme_label.setProperty("text_key", "select_theme")
         form_layout.addRow(self.theme_label, self.theme_combo)
 
-        self.parallel_downloads_spin = QSpinBox()
+        self.parallel_downloads_spin = SpinBox()
         self.parallel_downloads_spin.setRange(1, 10)
         self.parallel_downloads_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
         self.parallel_label = QLabel()
@@ -171,10 +174,10 @@ class SettingsTab(QWidget):
         speed_row = QHBoxLayout()
         self.speed_label = QLabel()
         self.speed_label.setProperty("text_key", "speed_limit")
-        self.speed_spin = QSpinBox()
+        self.speed_spin = SpinBox()
         self.speed_spin.setRange(0, 1000000)
         self.speed_spin.setSingleStep(100)
-        self.speed_spin.setSuffix(' KB/s')
+        self.speed_spin.setSuffix(' ' + self.translator.translate('speed_unit'))
         self.speed_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
         speed_row.addWidget(self.speed_label)
         speed_row.addWidget(self.speed_spin)
@@ -219,10 +222,8 @@ class SettingsTab(QWidget):
         self.save_path_btn = QPushButton()
         self.save_path_btn.setObjectName('SecondaryButton')
         self.save_path_btn.setProperty("text_key", "select_save_folder")
-        self.save_path_lbl = QLabel()
-        self.save_path_lbl.setOpenExternalLinks(True)
-        self.save_path_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        self.save_path_lbl.setWordWrap(True)
+        self.save_path_lbl = QLineEdit()
+        self.save_path_lbl.setReadOnly(True)
         save_path_layout.addWidget(self.save_path_btn)
         save_path_layout.addWidget(self.save_path_lbl, 1)
         v_layout.addLayout(save_path_layout)
@@ -230,7 +231,7 @@ class SettingsTab(QWidget):
         container_layout = QHBoxLayout()
         self.container_label = QLabel()
         self.container_label.setProperty("text_key", "video_container")
-        self.container_combo = QComboBox()
+        self.container_combo = ComboBox()
         self.container_combo.addItem('', userData='remux')
         self.container_combo.addItem('', userData='keep')
         self.container_combo.addItem('', userData='convert')
@@ -242,6 +243,24 @@ class SettingsTab(QWidget):
         self.container_hint.setObjectName('HintLabel')
         self.container_hint.setWordWrap(True)
         v_layout.addWidget(self.container_hint)
+
+        player_row = QHBoxLayout()
+        self.player_fallback = QCheckBox()
+        self.player_fallback.setProperty('text_key', 'player_fallback')
+        self.player_fallback.setChecked(self.settings.value('player_fallback', True, type=bool))
+        self.player_fallback.clicked.connect(lambda enabled: self.settings.setValue('player_fallback', enabled))
+        player_row.addWidget(self.player_fallback, 1)
+        self.player_results = QPushButton()
+        self.player_results.setObjectName('SecondaryButton')
+        self.player_results.setProperty('text_key', 'player_results')
+        self.player_results.clicked.connect(self._show_player_results)
+        player_row.addWidget(self.player_results)
+        v_layout.addLayout(player_row)
+        description = QLabel()
+        description.setProperty('text_key', 'player_fallback_hint')
+        description.setObjectName('HintLabel')
+        description.setWordWrap(True)
+        v_layout.addWidget(description)
 
         self.subtitles_checkbox = QCheckBox()
         self.subtitles_checkbox.setProperty("text_key", "download_subtitles")
@@ -265,40 +284,55 @@ class SettingsTab(QWidget):
         self.subtitle_langs_hint.setWordWrap(True)
         v_layout.addWidget(self.subtitle_langs_hint)
 
+        layout.addWidget(group_box)
+
+    def _show_player_results(self):
+        from .player_routing import SITE_LABELS, read_results, ranked_results
+        tr = self.translator.translate
+        rows = read_results(self.settings)
+        groups = []
+        for site, label in SITE_LABELS.items():
+            ranked, last = ranked_results(rows, site)
+            if last:
+                lines = [label]
+                for name in ranked:
+                    if name in last:
+                        player = tr('main_player') if name == 'Main' else name
+                        lines.append(f"{player}    ·    {tr('route_' + last[name])}")
+                groups.append('\n'.join(lines))
+        QMessageBox.information(self, tr('player_results'), '\n\n'.join(groups) or tr('player_results_empty'))
+
+    def create_account_settings(self, layout):
+        group_box = QGroupBox()
+        group_box.setObjectName('SettingsGroup')
+        group_box.setProperty('title_key', 'account_title')
+        v_layout = QVBoxLayout(group_box)
         self.cookies_checkbox = QCheckBox()
         self.cookies_checkbox.setProperty("text_key", "use_cookies")
         v_layout.addWidget(self.cookies_checkbox)
+        self.cookies_checkbox.clicked.connect(self.toggle_account)
+        self.account_status = QLabel()
+        self.account_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.account_status.setWordWrap(True)
+        v_layout.addWidget(self.account_status)
 
-        self.cookies_options_widget = QWidget()
-        cookies_layout = QVBoxLayout(self.cookies_options_widget)
-        cookies_layout.setContentsMargins(20, 0, 0, 0)
-        self.rb_cookie_file = QRadioButton()
-        self.rb_cookie_file.setProperty("text_key", "cookie_file")
-        self.rb_cookie_browser = QRadioButton()
-        self.rb_cookie_browser.setProperty("text_key", "cookie_browser")
-
-        self.cookie_file_widget = QWidget()
-        file_layout = QHBoxLayout(self.cookie_file_widget)
-        file_layout.setContentsMargins(0, 0, 0, 0)
-        self.cookies_btn = QPushButton()
-        self.cookies_btn.setObjectName('SecondaryButton')
-        self.cookies_btn.setProperty("text_key", "select_cookies_file")
-        self.cookies_lbl = QLabel()
-        self.cookies_lbl.setOpenExternalLinks(True)
-        self.cookies_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        file_layout.addWidget(self.cookies_btn)
-        file_layout.addWidget(self.cookies_lbl, 1)
-
-        self.cookie_browser_combo = QComboBox()
-        for browser in self.available_browsers:
-            display_name = browser.capitalize() if browser != 'none' else ''
-            self.cookie_browser_combo.addItem(display_name, browser)
-
-        cookies_layout.addWidget(self.rb_cookie_file)
-        cookies_layout.addWidget(self.cookie_file_widget)
-        cookies_layout.addWidget(self.rb_cookie_browser)
-        cookies_layout.addWidget(self.cookie_browser_combo)
-        v_layout.addWidget(self.cookies_options_widget)
+        actions = QHBoxLayout()
+        self.change_account = QPushButton()
+        self.change_account.setObjectName('ActionButton')
+        self.change_account.clicked.connect(self.replace_account)
+        self.disconnect_account = QPushButton()
+        self.disconnect_account.setProperty('text_key', 'account_disconnect')
+        self.disconnect_account.clicked.connect(self.forget_account)
+        actions.addWidget(self.change_account)
+        actions.addWidget(self.disconnect_account)
+        actions.addStretch()
+        v_layout.addLayout(actions)
+        local = QLabel()
+        self.account_local = local
+        local.setObjectName('HintLabel')
+        local.setProperty('text_key', 'account_local')
+        local.setWordWrap(True)
+        v_layout.addWidget(local)
 
         layout.addWidget(group_box)
 
@@ -316,7 +350,7 @@ class SettingsTab(QWidget):
         row, col = 0, 0
         for platform in platforms:
             platform_label = self._platform_label(platform)
-            combo = QComboBox()
+            combo = ComboBox()
             self.quality_combos[platform] = combo
 
             grid_layout.addWidget(platform_label, row, col * 2)
@@ -365,7 +399,7 @@ class SettingsTab(QWidget):
         return w
 
     def connect_signals(self):
-        self.theme_combo.currentIndexChanged.connect(self.on_setting_changed)
+        self.theme_combo.currentIndexChanged.connect(self.on_theme_changed)
         self.parallel_downloads_spin.valueChanged.connect(self.on_setting_changed)
         self.save_path_btn.clicked.connect(self.on_select_save_path)
         self.container_combo.currentIndexChanged.connect(self.on_setting_changed)
@@ -377,10 +411,6 @@ class SettingsTab(QWidget):
         self.subtitle_langs_input.editingFinished.connect(self.on_setting_changed)
         self.speed_spin.editingFinished.connect(self.on_setting_changed)
         self.subtitles_checkbox.stateChanged.connect(self.on_setting_changed)
-        self.cookies_checkbox.stateChanged.connect(self.on_setting_changed)
-        self.rb_cookie_file.toggled.connect(self.on_setting_changed)
-        self.cookies_btn.clicked.connect(self.on_select_cookies_file)
-        self.cookie_browser_combo.currentIndexChanged.connect(self.on_setting_changed)
         for combo in self.quality_combos.values():
             combo.currentIndexChanged.connect(self.on_setting_changed)
 
@@ -395,10 +425,6 @@ class SettingsTab(QWidget):
         self.subtitle_langs_input.editingFinished.disconnect()
         self.speed_spin.editingFinished.disconnect()
         self.subtitles_checkbox.stateChanged.disconnect()
-        self.cookies_checkbox.stateChanged.disconnect()
-        self.rb_cookie_file.toggled.disconnect()
-        self.cookies_btn.clicked.disconnect()
-        self.cookie_browser_combo.currentIndexChanged.disconnect()
         for combo in self.quality_combos.values():
             combo.currentIndexChanged.disconnect()
 
@@ -425,7 +451,7 @@ class SettingsTab(QWidget):
         for widget in widgets_with_keys:
             key = widget.property("text_key")
             if key:
-                if isinstance(widget, (QPushButton, QCheckBox, QRadioButton, QLabel)):
+                if isinstance(widget, (QPushButton, QCheckBox, QLabel)):
                     widget.setText(self.translator.translate(key))
 
             title_key = widget.property("title_key")
@@ -434,6 +460,7 @@ class SettingsTab(QWidget):
                     widget.setTitle(self.translator.translate(title_key))
 
         for platform, combo in self.quality_combos.items():
+            blocked = combo.blockSignals(True)
             current_data = combo.currentData()
             combo.clear()
             if platform == 'YouTube':
@@ -441,6 +468,7 @@ class SettingsTab(QWidget):
             else:
                 self.populate_generic_qualities(combo)
             self.set_combo_by_data(combo, current_data)
+            combo.blockSignals(blocked)
 
         for index, key in enumerate(('theme_dark', 'theme_light')):
             self.theme_combo.setItemText(index, self.translator.translate(key))
@@ -448,20 +476,17 @@ class SettingsTab(QWidget):
             self.container_combo.setItemText(index, self.translator.translate(key))
         self.update_container_hint()
         self.speed_spin.setSpecialValueText(self.translator.translate('speed_unlimited'))
-        none_index = self.cookie_browser_combo.findData('none')
-        if none_index >= 0:
-            self.cookie_browser_combo.setItemText(none_index, self.translator.translate('cookie_browser_none'))
+        self.speed_spin.setSuffix(' ' + self.translator.translate('speed_unit'))
+        self.update_save_path()
+        self.update_cookie_widgets_state()
 
-        save_path = self.settings.value('save_path', '')
-        if save_path:
-            self.save_path_lbl.setText(f'<a href="file:///{save_path}">{save_path}</a>')
-        else:
-            self.save_path_lbl.setText(self.translator.translate('folder_not_selected'))
-        cookies_path = self.settings.value('cookies_path', '')
-        if cookies_path:
-            self.cookies_lbl.setText(f'<a href="file:///{cookies_path}">{cookies_path}</a>')
-        else:
-            self.cookies_lbl.setText(self.translator.translate('file_not_selected'))
+    def update_save_path(self):
+        path = self.settings.value('save_path', '', type=str)
+        if not path or not os.path.isdir(path):
+            path = paths.default_download_path()
+        self.save_path_lbl.setText(os.path.normpath(path))
+        self.save_path_lbl.setCursorPosition(0)
+        self.save_path_lbl.setAccessibleName(self.translator.translate('folder_short'))
 
     def load_settings(self):
         self.disconnect_signals()
@@ -471,11 +496,7 @@ class SettingsTab(QWidget):
 
         self.parallel_downloads_spin.setValue(int(self.settings.value('parallel_downloads', 2)))
 
-        save_path = self.settings.value('save_path', '')
-        if save_path:
-            self.save_path_lbl.setText(f'<a href="file:///{save_path}">{save_path}</a>')
-        else:
-            self.save_path_lbl.setText(self.translator.translate('folder_not_selected'))
+        self.update_save_path()
 
         self.set_combo_by_data(
             self.container_combo,
@@ -490,25 +511,6 @@ class SettingsTab(QWidget):
             self.settings.value('subtitle_langs', DEFAULT_SUBTITLE_LANGS, type=str))
         self.speed_spin.setValue(self.settings.value('speed_limit_kbps', 0, type=int))
         self.subtitles_checkbox.setChecked(self.settings.value('subtitles_enabled', False, type=bool))
-        self.cookies_checkbox.setChecked(self.settings.value('use_cookies', False, type=bool))
-
-        cookie_source_type = self.settings.value('cookie_source_type', 'file')
-        self.rb_cookie_file.setChecked(cookie_source_type == 'file')
-        self.rb_cookie_browser.setChecked(cookie_source_type == 'browser')
-
-        cookies_path = self.settings.value('cookies_path', '')
-        if cookies_path:
-            self.cookies_lbl.setText(f'<a href="file:///{cookies_path}">{cookies_path}</a>')
-        else:
-            self.cookies_lbl.setText(self.translator.translate('file_not_selected'))
-
-        cookie_browser = self.settings.value('cookie_browser', 'none')
-        idx = self.cookie_browser_combo.findData(cookie_browser)
-        if idx >= 0:
-            self.cookie_browser_combo.setCurrentIndex(idx)
-        else:
-            self.cookie_browser_combo.setCurrentIndex(0)
-
         self.update_cookie_widgets_state()
         self.update_subtitle_widgets_state()
 
@@ -520,8 +522,25 @@ class SettingsTab(QWidget):
 
         self.connect_signals()
 
+    def on_theme_changed(self):
+        theme = self.theme_combo.currentData()
+        previous = self.settings.value('theme', 'dark')
+        if theme == previous:
+            return
+        if theme == 'light':
+            answer = QMessageBox.warning(
+                self, self.translator.translate('theme_light'), self.translator.translate('light_confirm'),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                self.set_combo_by_data(self.theme_combo, previous)
+                return
+        self.settings.setValue('theme', theme)
+        self.settings.sync()
+        ThemeManager(self.settings).apply_theme()
+        self.parent_window.refresh_icons()
+
     def on_setting_changed(self):
-        self.settings.setValue('theme', self.theme_combo.currentData())
         self.settings.setValue('parallel_downloads', self.parallel_downloads_spin.value())
         self.parent_window.thread_pool.setMaxThreadCount(pool_size(self.parallel_downloads_spin.value()))
 
@@ -534,17 +553,6 @@ class SettingsTab(QWidget):
             ', '.join(parse_subtitle_langs(self.subtitle_langs_input.text())))
         self.settings.setValue('speed_limit_kbps', self.speed_spin.value())
         self.settings.setValue('subtitles_enabled', self.subtitles_checkbox.isChecked())
-        self.settings.setValue('use_cookies', self.cookies_checkbox.isChecked())
-
-        if self.rb_cookie_file.isChecked():
-            self.settings.setValue('cookie_source_type', 'file')
-            self.settings.setValue('cookie_source', 'file')
-        else:
-            self.settings.setValue('cookie_source_type', 'browser')
-            browser_value = self.cookie_browser_combo.currentData()
-            self.settings.setValue('cookie_source', browser_value)
-            self.settings.setValue('cookie_browser', browser_value)
-
         for platform, combo in self.quality_combos.items():
             key = f"quality_{platform.lower().replace(' ', '_').replace('(', '').replace(')', '')}"
             self.settings.setValue(key, combo.currentData())
@@ -552,14 +560,6 @@ class SettingsTab(QWidget):
         self.settings.sync()
         self.update_cookie_widgets_state()
         self.update_subtitle_widgets_state()
-
-        if self.sender() == self.theme_combo:
-            ThemeManager(self.settings).apply_theme()
-            # Тема меняется и отсюда, и из боковой панели.
-            for name in ('refresh_icons', 'sync_theme_controls'):
-                handler = getattr(self.parent_window, name, None)
-                if handler:
-                    handler()
 
     def on_ssl_toggled(self, checked):
         if checked:
@@ -586,12 +586,36 @@ class SettingsTab(QWidget):
         self.subtitle_langs_hint.setEnabled(enabled)
 
     def update_cookie_widgets_state(self):
-        use_cookies = self.cookies_checkbox.isChecked()
-        self.cookies_options_widget.setEnabled(use_cookies)
-        if use_cookies:
-            is_file = self.rb_cookie_file.isChecked()
-            self.cookie_file_widget.setEnabled(is_file)
-            self.cookie_browser_combo.setEnabled(not is_file)
+        tr = self.translator.translate
+        source = account_source(self.settings, tr)
+        enabled = self.settings.value('use_cookies', False, type=bool)
+        self.cookies_checkbox.setChecked(enabled)
+        for widget in (self.cookies_checkbox, self.disconnect_account, self.account_local):
+            widget.setVisible(bool(source or enabled))
+        self.change_account.setText(tr('account_change' if source else 'account_connect'))
+        if source:
+            status = tr('account_unknown').format(source=source)
+        else:
+            status = tr('account_error' if enabled else 'account_intro')
+        self.account_status.setText(status)
+
+    def toggle_account(self, enabled):
+        self.settings.setValue('use_cookies', enabled)
+        self.settings.sync()
+        self.update_cookie_widgets_state()
+
+    def replace_account(self):
+        dialog = AccountDialog(self)
+        if dialog.exec():
+            self.update_cookie_widgets_state()
+        dialog.deleteLater()
+
+    def forget_account(self):
+        for key in ('use_cookies', 'cookies_path', 'cookie_browser', 'cookie_source',
+                    'cookie_source_type', 'cookie_profile'):
+            self.settings.remove(key)
+        self.settings.sync()
+        self.load_settings()
 
     def on_select_save_path(self):
         # От текущей папки: её обычно меняют на соседнюю.
@@ -599,19 +623,8 @@ class SettingsTab(QWidget):
         folder = QFileDialog.getExistingDirectory(self, self.translator.translate('select_save_folder'),
                                                   current if os.path.isdir(current) else '')
         if folder:
-            self.save_path_lbl.setText(f'<a href="file:///{folder}">{folder}</a>')
             self.settings.setValue('save_path', folder)
-            self.settings.sync()
-
-    def on_select_cookies_file(self):
-        previous = self.settings.value('cookies_path', '', type=str)
-        start = os.path.dirname(previous) if previous else ''
-        file_path, _ = QFileDialog.getOpenFileName(self, self.translator.translate('select_cookies_file'),
-                                                   start if os.path.isdir(start) else '',
-                                                   'Text Files (*.txt *.cookies);;All Files (*)')
-        if file_path:
-            self.cookies_lbl.setText(f'<a href="file:///{file_path}">{file_path}</a>')
-            self.settings.setValue('cookies_path', file_path)
+            self.update_save_path()
             self.settings.sync()
 
     def set_combo_by_data(self, combo, data):

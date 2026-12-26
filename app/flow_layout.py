@@ -83,6 +83,8 @@ class FlowLayout(QLayout):
         line_height = 0
 
         for item in self._items:
+            if item.isEmpty():
+                continue
             widget = item.widget()
             h_space = self.horizontalSpacing()
             if h_space == -1:
@@ -100,7 +102,7 @@ class FlowLayout(QLayout):
                 )
 
             next_x = x + item.sizeHint().width() + h_space
-            if next_x - h_space > effective_rect.right() and line_height > 0:
+            if next_x - h_space > effective_rect.right() + 1 and line_height > 0:
                 x = effective_rect.x()
                 y = y + line_height + v_space
                 next_x = x + item.sizeHint().width() + h_space

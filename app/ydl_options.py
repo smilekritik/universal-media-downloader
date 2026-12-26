@@ -52,15 +52,48 @@ def cookie_options(settings, temp: TempFiles = None) -> dict:
         return opts
     if settings.value('cookie_source_type', 'file') == 'file':
         cookie_file = settings.value('cookies_path', '')
-        if cookie_file and os.path.exists(cookie_file):
-            if temp is None:
-                raise ValueError('a cookie file needs a TempFiles to clean up its copy')
-            opts['cookiefile'] = snapshot_cookie_file(cookie_file, temp)
+        if not cookie_file or not os.path.isfile(cookie_file):
+            raise ValueError('Missing cookies.txt')
+        if temp is None:
+            raise ValueError('a cookie file needs a TempFiles to clean up its copy')
+        opts['cookiefile'] = snapshot_cookie_file(cookie_file, temp)
     else:
         browser = settings.value('cookie_browser', settings.value('cookie_source', 'none'))
-        if browser and browser != 'none':
-            opts['cookiesfrombrowser'] = (browser,)
+        if not browser or browser == 'none':
+            raise ValueError('Missing cookie browser')
+        profile = str(settings.value('cookie_profile', '') or '').strip()
+        opts['cookiesfrombrowser'] = (browser, profile, None, None) if profile else (browser,)
     return opts
+
+
+def error_hint(message, translator, *, embedded=False):
+    message = str(message).lower()
+    if any(s in message for s in ('http error 404', '404 client error', '404 not found')):
+        return translator.translate('err_missing')
+    if any(s in message for s in ('http error 429', '429 client error', '429 too many requests')):
+        return translator.translate('err_limit')
+    if 'requested format is not available' in message:
+        return translator.translate('err_format')
+    if any(marker in message for marker in ('dpapi', 'decrypt cookie', 'cookie database',
+                                             'cookies database', 'cookiejar',
+                                             'cookie browser', 'cookies.txt', 'cookies file',
+                                             'load cookies', 'netscape format')):
+        return translator.translate('account_error')
+    if any(marker in message for marker in ('sign in', 'log in', 'login required',
+                                             'logged-in', 'members-only', 'private video', 'requires authentication',
+                                             'authentication is required')):
+        return translator.translate('login_required')
+    if any(s in message for s in ('http error 403', 'http error 401', '403 client error',
+                                   '401 client error', '403 forbidden', '401 unauthorized', 'ip address is blocked')):
+        return translator.translate('player_denied' if embedded else 'err_access')
+    if any(s in message for s in ('no space left', 'permission denied', 'unable to open for writing', 'access is denied',
+                                   'read-only file', 'output file missing', 'winerror 5', 'winerror 112', 'disk full')):
+        return translator.translate('err_file')
+    if any(s in message for s in ('timed out', 'timeout', 'connection refused', 'connection reset',
+                                   'network is unreachable', 'getaddrinfo', 'resolve host',
+                                   'name resolution', 'proxyerror', 'unable to connect')):
+        return translator.translate('err_network')
+    return ''
 
 
 def proxy_url(settings) -> str:
@@ -77,13 +110,14 @@ def requests_proxies(settings):
     return {'http': proxy, 'https': proxy} if proxy else None
 
 
-def common_options(settings, temp: TempFiles = None) -> dict:
+def common_options(settings, temp: TempFiles = None, *, account=True) -> dict:
     opts = {
         # EJS support for YouTube (requires Deno runtime)
         'enable_js': True,
         'remote_components': {'ejs:github': True},
     }
-    opts.update(cookie_options(settings, temp))
+    if account:
+        opts.update(cookie_options(settings, temp))
     # yt-dlp trusts its bundled certifi list by default, which a company proxy
     # or an antivirus that inspects HTTPS does not sign for. "no-certifi" is a
     # documented yt-dlp compat option that switches to the system store (the
@@ -111,8 +145,8 @@ def speed_limit_bytes(settings) -> int:
     return max(0, kbps) * 1024
 
 
-def download_options(settings, temp: TempFiles = None) -> dict:
-    opts = common_options(settings, temp)
+def download_options(settings, temp: TempFiles = None, *, account=True) -> dict:
+    opts = common_options(settings, temp, account=account)
     limit = speed_limit_bytes(settings)
     if limit:
         opts['ratelimit'] = limit

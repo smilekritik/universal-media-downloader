@@ -1,4 +1,5 @@
 import os
+import re
 import threading
 from enum import Enum
 from PyQt6.QtCore import QObject, pyqtSignal, QUrl
@@ -21,11 +22,42 @@ class DownloadTask(QObject):
     thumbnail_loaded = pyqtSignal(QPixmap)
     thumbnail_load_requested = pyqtSignal(str, object)
 
-    def __init__(self, url):
+    def __init__(self, url, choice='auto'):
         super().__init__()
         self.url = url
+        self.choice = choice
+        self.media_url = None
+        self.background_player = None
+        self.player_identity = None
+        self.player_provider = ''
+        self.player_remaining = []
+        self.player_failures = []
+        self.switching_player = False
+        self.coub_mode = 'once'
+        self.coub_outputs = []
+        self.coub_looped = False
+        self.referer = ''
+        self.media_headers = {}
+        self.media_title = ''
+        self.media_duration = 0
+        self.playback_size = ''
+        self.fixed_height = 0
+        self.can_open_player = False
+        self.player_action = ''
+        self.info_generation = 0
+        self.error_details = ''
+        self.error_key = ''
+        self.error_values = {}
+        self.stream_details = {}
+        self.file_details = {}
+        self.subtitle_opts = None
+        self.save_path = ''
+        self.season_folder = ''
+        self.episode_number = ''
         self.title = "..."
         self.thumbnail_url = None
+        self.thumbnail_urls = []
+        self.selected_image = None
         self.thumbnail = None
         self.platform = "Unknown"
         self._status = self.Status.FETCHING_INFO
@@ -54,8 +86,16 @@ class DownloadTask(QObject):
         # Форматы храним сокращённо: полный ответ yt-dlp — десятки килобайт
         # на видео, а в очереди их бывают сотни.
         self.formats = []
+        self.audio_formats = []
         self.format_override = None
+        self.video_stream = None
+        self.audio_stream = None
+        self.show_options = False
+        self.try_player = False
+        self.error_stage = ''
+        self.warning_key = ''
         self.format_label = ''
+        self.track_summary = None
 
     @property
     def has_clip(self):
@@ -65,21 +105,41 @@ class DownloadTask(QObject):
     def status(self):
         return self._status
 
+    def close_player(self):
+        if self.background_player is not None:
+            player, self.background_player = self.background_player, None
+            player.close()
+
     def set_status(self, new_status):
+        if new_status in (self.Status.ERROR, self.Status.COMPLETED, self.Status.STOPPED):
+            self.close_player()
         if self._status != new_status:
             self._status = new_status
             self.status_changed.emit(new_status)
 
     def update_info(self, info):
-        self.title = info.get('title', 'Unknown Title')
+        self.title = self.media_title or info.get('title') or self.url
         self.thumbnail_url = info.get('thumbnail')
+        # yt-dlp orders the alternatives from worst to best.
+        images = [t.get('url') for t in reversed(info.get('thumbnails') or []) if t]
+        self.thumbnail_urls = list(dict.fromkeys(filter(None, [self.thumbnail_url, *images])))[:8]
+        if self.thumbnail_urls:
+            self.thumbnail_url = self.thumbnail_urls[0]
         self.platform = info.get('extractor_key', 'Unknown')
         self.video_id = info.get('id')
-        self.duration = info.get('duration')
-        self.formats = self._compact_formats(info.get('formats'))
+        self.duration = info.get('duration') or self.media_duration or None
+        formats = [f for f in info.get('formats') or [] if f.get('format_id') and not f.get('has_drm')]
+        self.formats = self._compact_formats(formats)
+        self.audio_formats = [
+            {key: f.get(key) for key in ('format_id', 'ext', 'language', 'acodec',
+                                         'abr', 'tbr', 'audio_channels', 'format_note',
+                                         'filesize', 'filesize_approx')}
+            for f in reversed(formats)
+            if f.get('vcodec') == 'none' and f.get('acodec') not in ('none', None)
+        ]
         self.info_updated.emit()
         self.set_status(self.Status.PENDING)
-        if self.thumbnail_url and not self.thumbnail_loading:
+        if self.choice != 'thumbnail' and self.thumbnail_url and not self.thumbnail_loading:
             self.thumbnail_loading = True
             self.thumbnail_load_requested.emit(self.thumbnail_url, self)
 
@@ -87,26 +147,37 @@ class DownloadTask(QObject):
     def _compact_formats(formats):
         """Оставляет от списка форматов только показываемые поля.
 
-        Дорожки без картинки отбрасываем — звук отдельно есть в пункте
-        «только звук».
+        HLS может указывать RESOLUTION без CODECS. Неизвестный кодек не
+        означает отсутствие видео. Исключаем аудио и раскадровки.
         """
         compact = []
         for fmt in formats or []:
-            if fmt.get('vcodec') in (None, 'none'):
+            if fmt.get('vcodec') == 'none' or fmt.get('ext') == 'mhtml' or fmt.get('protocol') == 'mhtml':
                 continue
             height = fmt.get('height')
-            if not height:
+            level = re.fullmatch(r'html5-video-(high|med|low)', str(fmt.get('format_id')))
+            if not height and not level:
                 continue
             compact.append({
                 'format_id': fmt.get('format_id'),
                 'ext': fmt.get('ext'),
                 'height': height,
+                'quality_level': level[1] if level else '',
+                'width': fmt.get('width'),
+                'bitrate': fmt.get('vbr') or (fmt.get('tbr') if fmt.get('acodec') == 'none' else None),
+                'total_rate': fmt.get('tbr'),
+                'language': fmt.get('language'),
+                'acodec': fmt.get('acodec'),
+                'abr': fmt.get('abr'),
                 'fps': fmt.get('fps'),
                 'vcodec': fmt.get('vcodec') or '',
                 'has_audio': fmt.get('acodec') not in (None, 'none'),
-                'filesize': fmt.get('filesize') or fmt.get('filesize_approx'),
+                'filesize': fmt.get('filesize'),
+                'filesize_approx': fmt.get('filesize_approx'),
             })
-        compact.sort(key=lambda f: (f['height'], f['fps'] or 0, f['filesize'] or 0), reverse=True)
+        levels = {'low': 1, 'med': 2, 'high': 3}
+        compact.sort(key=lambda f: (f['height'] or 0, levels.get(f['quality_level'], 0),
+                                    f['fps'] or 0, f['filesize'] or 0), reverse=True)
         return compact
 
     def update_current_paths(self, tmpfilename=None, filename=None):
@@ -137,7 +208,9 @@ class DownloadTask(QObject):
         thumbnail and format list.
         """
         self.thumbnail = None
+        self.thumbnail_urls = []
         self.formats = []
+        self.audio_formats = []
 
     def set_completed(self, filepath):
         self.final_filepath = filepath
@@ -153,15 +226,32 @@ class DownloadTask(QObject):
         worker would stop at its first progress report.
         """
         self._stop_event = threading.Event()
+        self.progress = 0
+        self.coub_outputs = []
+        self.coub_looped = False
+        self.progress_text = ''
         self.warning_message = ""
+        self.stream_details = {}
+        self.file_details = {}
+        self.error_details = ""
+        self.error_key = ''
+        self.error_values = {}
         self.error_message = ""
+        self.warning_key = ''
+        self.error_stage = ''
         self.current_tmpfilename = None
         self.current_filename = None
         self.set_status(self.Status.PENDING)
 
     def request_stop(self):
+        self.switching_player = False
+        self.close_player()
         self._stop_event.set()
-        if self.status in (self.Status.PENDING, self.Status.DOWNLOADING, self.Status.PROCESSING):
+        self.auto_start = False
+        self.try_player = False
+        self.show_options = False
+        if self.status in (self.Status.FETCHING_INFO, self.Status.PENDING,
+                           self.Status.DOWNLOADING, self.Status.PROCESSING):
             self.set_status(self.Status.STOPPED)
 
     def is_stop_requested(self):

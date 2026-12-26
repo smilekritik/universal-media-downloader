@@ -66,6 +66,13 @@ def test_a_clip_past_the_known_length_fails_before_downloading(qapp, tmp_path, f
     assert os.listdir(tmp_path) == []
 
 
+def test_missing_download_never_reports_success(qapp, tmp_path, fake_ydl, monkeypatch):
+    monkeypatch.setattr(fake_ydl, 'download', lambda self, urls: None)
+    task, _, errors = _run(tmp_path, None, None)
+    assert errors == [StubTranslator('en').translate('err_file')]
+    assert task.status != task.Status.COMPLETED
+
+
 def test_a_failed_cut_keeps_the_downloaded_video(qapp, tmp_path, fake_ydl, monkeypatch):
     def broken_cut(self, path):
         raise RuntimeError('ffmpeg exploded')

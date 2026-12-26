@@ -1,7 +1,7 @@
 import os
 import json
 import logging
-from PyQt6.QtCore import QObject, QLocale, pyqtSignal
+from PyQt6.QtCore import QCoreApplication, QLibraryInfo, QObject, QLocale, QTranslator, pyqtSignal
 
 from .paths import resource_path
 
@@ -46,7 +46,29 @@ class Translator(QObject):
         self.translations = {}
         # English backs up any key a contributed language is missing.
         self.fallback_translations = {}
+        self._qt = None
         self.load_translations()
+
+    def install_qt_translations(self):
+        """Localize Qt's own confirmation buttons, edit menus and shortcuts."""
+        app = QCoreApplication.instance()
+        if app is None:
+            return
+        if self._qt is not None:
+            app.removeTranslator(self._qt)
+            self._qt.deleteLater()
+            self._qt = None
+        if self.current_language == 'en':
+            return
+        catalog = QTranslator(self)
+        code = 'zh_CN' if self.current_language == 'zh' else self.current_language
+        folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        if catalog.load(f'qtbase_{code}', folder):
+            app.installTranslator(catalog)
+            self._qt = catalog
+        else:
+            logger.warning('Qt translation unavailable for %s', code)
+            catalog.deleteLater()
 
     def _read_json(self, path):
         if os.path.exists(path):
@@ -83,6 +105,7 @@ class Translator(QObject):
         return fallback or key
 
     def set_language(self, language_code: str):
+        language_code = pick_language(language_code)
         if self.current_language != language_code:
             self.current_language = language_code
             self.load_translations()

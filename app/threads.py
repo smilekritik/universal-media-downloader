@@ -1,4 +1,7 @@
 import os
+import re
+import json
+from fractions import Fraction
 import traceback
 import logging
 import glob
@@ -7,17 +10,20 @@ import shutil
 import sys
 import time
 import socket
+import tempfile
 import threading
 import hashlib
 import yt_dlp
-from PyQt6.QtCore import QRunnable, pyqtSignal, QObject
-from PyQt6.QtGui import QPixmap, QImage
+from PyQt6.QtCore import QRunnable, pyqtSignal, QObject, QBuffer, QIODevice
+from PyQt6.QtGui import QPixmap, QImage, QImageReader
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from .media_options import format_selector, youtube_id, thumbnail_candidates, AUDIO
+from . import paths, coub
 from .paths import default_download_dir
-from .ydl_options import (TempFiles, common_options, download_options, requests_proxies,
+from .ydl_options import (TempFiles, error_hint, common_options, download_options, requests_proxies,
                           subtitle_options)
 from .logutil import safe_url, scrub
 from .timecode import format_timecode
@@ -103,6 +109,7 @@ class WorkerSignals(QObject):
     error = pyqtSignal(str)
     progress = pyqtSignal(int, str)
     thumbnail_loaded = pyqtSignal(QPixmap)
+    image_checked = pyqtSignal(str, QImage, int, str)
 
 
 class InfoWorker(QRunnable):
@@ -110,6 +117,10 @@ class InfoWorker(QRunnable):
         super().__init__()
         self.url = url
         self.settings = settings
+        self.account = True
+        self.thumbnail_only = False
+        self.referer = ''
+        self.media_headers = {}
         self.signals = WorkerSignals()
 
     def run(self):
@@ -122,7 +133,13 @@ class InfoWorker(QRunnable):
                 # видео. На одиночную ссылку не влияет.
                 'extract_flat': 'in_playlist',
             }
-            ydl_opts.update(common_options(self.settings, temp))
+            if self.media_headers or self.referer:
+                ydl_opts['http_headers'] = self.media_headers or {'Referer': self.referer}
+            if self.thumbnail_only:
+                ydl_opts['ignore_no_formats_error'] = True
+            ydl_opts.update(common_options(self.settings, temp, account=self.account))
+            if not self.account:
+                ydl_opts.pop("nocheckcertificate", None)
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(self.url, download=False)
                 if info.get('_type') == 'playlist':
@@ -140,11 +157,26 @@ class InfoWorker(QRunnable):
 
 def is_certificate_error(message):
     lowered = str(message).lower()
-    return 'certificate_verify_failed' in lowered or 'certificate verify failed' in lowered
+    return any(s in lowered for s in (
+        'certificate_verify_failed', 'certificate verify failed', 'certificate has expired',
+        'self-signed certificate', 'self signed certificate', 'unable to get local issuer certificate',
+        'ssl certificate problem', 'certificate is not valid for', 'cert_authority_invalid',
+    ))
 
 
 THUMBNAIL_MAX_BYTES = 5 * 1024 * 1024
 THUMBNAIL_DEADLINE = 20.0
+
+
+def decode_preview(data):
+    buffer = QBuffer()
+    buffer.setData(data)
+    buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+    reader = QImageReader(buffer)
+    ext = bytes(reader.format()).decode('ascii').replace('jpeg', 'jpg')
+    if ext not in ('jpg', 'png', 'webp', 'gif', 'avif'):
+        return QImage(), ''
+    return reader.read(), ext
 
 
 class ThumbnailWorker(QRunnable):
@@ -155,6 +187,7 @@ class ThumbnailWorker(QRunnable):
         self.settings = settings
         self.signals = WorkerSignals()
         self._cancelled = False
+        self.check_size = False
         self._response = None
 
     @staticmethod
@@ -222,6 +255,14 @@ class ThumbnailWorker(QRunnable):
         # thumbnail workers by it, and a missed signal used to freeze loading
         # after five failures.
         try:
+            if self._cancelled:
+                return
+            if self.check_size:
+                data = self._download()
+                image, ext = decode_preview(data)
+                if not image.isNull():
+                    self.signals.image_checked.emit(self.url, image, len(data), ext)
+                return
             cached = thumbnail_cache.get(self.url)
             if cached is not None:
                 self.signals.thumbnail_loaded.emit(cached)
@@ -252,14 +293,73 @@ class DownloadWorker(QRunnable):
         self._last_progress_emit = 0.0
         self._owned_paths = set()
         self._written_names = set()
+        self._image_worker = None
 
     def cancel(self):
         self._cancel_requested = True
+        worker = self._image_worker
+        if worker is not None:
+            worker.cancel()
         self.task.request_stop()
+
+    def _probe_result(self, path):
+        if not self.ffmpeg_path or not os.path.isfile(path):
+            return
+        probe = os.path.join(os.path.dirname(self.ffmpeg_path), 'ffprobe.exe')
+        if not os.path.isfile(probe):
+            probe = 'ffprobe'
+        try:
+            result = subprocess.run(
+                [probe, '-v', 'error', '-show_streams', '-of', 'json', path],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=8,
+                **paths.subprocess_kwargs())
+            streams = json.loads(result.stdout).get('streams', [])
+            details = {}
+            for stream in streams:
+                kind = stream.get('codec_type')
+                if kind not in ('video', 'audio') or stream.get('disposition', {}).get('attached_pic'):
+                    continue
+                fps = stream.get('avg_frame_rate')
+                language = stream.get('tags', {}).get('language')
+                rate = stream.get('bit_rate')
+                details[kind] = dict(
+                    width=stream.get('width'), height=stream.get('height'),
+                    fps=float(Fraction(fps)) if fps and fps != '0/0' else None,
+                    language=language if language != 'und' else None,
+                    codec=stream.get('codec_name'), audio_channels=stream.get('channels'),
+                    rate=int(rate) / 1000 if str(rate).isdigit() else None)
+            if details:
+                self.task.file_details = details
+        except (OSError, ValueError, ZeroDivisionError, subprocess.SubprocessError):
+            logger.debug('Could not inspect the final media file')
+
+    def _report_streams(self, info):
+        # Use the formats in the real download hooks. Never infer from the preset,
+        # or use the combined bitrate of a muxed stream as an audio bitrate.
+        details = dict(self.task.stream_details)
+        for stream in info.get('requested_formats') or [info]:
+            for kind, codec, key in (('video', 'vcodec', 'vbr'), ('audio', 'acodec', 'abr')):
+                if stream.get(codec) in ('none', None):
+                    continue
+                if kind == 'video' and self.task.choice in AUDIO:
+                    continue
+                if kind == 'audio' and self.task.choice == 'silent':
+                    continue
+                rate = stream.get(key)
+                if not rate and stream.get('acodec' if kind == 'video' else 'vcodec') == 'none':
+                    rate = stream.get('tbr')
+                details[kind] = {k: stream.get(k) for k in
+                                 ('width', 'height', 'fps', 'language', 'audio_channels')}
+                details[kind].update(codec=stream[codec], rate=rate)
+        if details != self.task.stream_details:
+            self.task.stream_details = details
+            self.task.info_updated.emit()
 
     def progress_hook(self, d):
         if self.task.is_stop_requested() or self._cancel_requested:
             raise yt_dlp.utils.DownloadCancelled("Download stopped by user.")
+        if d.get('info_dict'):
+            self._report_streams(d['info_dict'])
         fn = d.get('filename')
         tmp = d.get('tmpfilename')
         if tmp or fn:
@@ -275,6 +375,10 @@ class DownloadWorker(QRunnable):
             total_bytes = d.get('total_bytes') or d.get('total_bytes_estimate')
             speed = (d.get('_speed_str') or '').strip()
             eta = (d.get('_eta_str') or '').strip()
+            if 'unknown' in speed.lower():
+                speed = ''
+            if 'unknown' in eta.lower():
+                eta = ''
             if total_bytes:
                 # Загрузку укладываем в 0-90%: остальное занимает обработка.
                 raw_percent = d.get('downloaded_bytes', 0) / total_bytes * 100
@@ -326,12 +430,13 @@ class DownloadWorker(QRunnable):
         if self.task.is_stop_requested() or self._cancel_requested:
             raise yt_dlp.utils.DownloadCancelled("Download stopped by user during processing.")
         status = d.get('status')
+        if d.get('info_dict', {}).get('requested_formats'):
+            self._report_streams(d['info_dict'])
         pp_name = d.get('postprocessor', '')
         if status == 'started':
-            # Незнакомое имя оставляем как есть: список растёт с версиями.
             key = self.POSTPROCESSOR_NAMES.get(pp_name)
-            readable = self.translator.translate(key) if key else pp_name
-            self.task.update_progress(92, f"{readable}...")
+            readable = self.translator.translate(key) + '…' if key else self.translator.translate('progress_processing_file')
+            self.task.update_progress(92, readable)
         elif status == 'finished':
             self.task.update_progress(98, self.translator.translate('progress_finishing'))
 
@@ -374,7 +479,7 @@ class DownloadWorker(QRunnable):
 
     def _require_ffmpeg(self):
         if not self.ffmpeg_path:
-            raise RuntimeError(self.translator.translate('ffmpeg_required_error'))
+            raise RuntimeError(self._task_message('ffmpeg_required_error'))
 
     def _strip_audio_copy(self, in_path, out_path):
         self._require_ffmpeg()
@@ -412,7 +517,7 @@ class DownloadWorker(QRunnable):
         attempt = 1
         while True:
             try:
-                ydl.download([self.task.url])
+                ydl.download([self.task.media_url or self.task.url])
                 return
             except yt_dlp.utils.DownloadCancelled:
                 raise
@@ -427,10 +532,13 @@ class DownloadWorker(QRunnable):
                     # anything else means the subtitles could not be fetched.
                     reason = ('subtitles_skipped_format'
                               if 'extension' in text.lower() else 'subtitles_skipped_failed')
+                    self.task.warning_key = reason
                     self.task.warning_message = self.translator.translate(reason)
                     self.task.update_progress(2, self.translator.translate('subtitles_skipped_progress'))
                     continue
-                transient = '403' in text or 'Forbidden' in text or 'timed out' in text
+                # Retrying a captured playlist cannot refresh an expired media URL.
+                transient = 'timed out' in text or (not self.task.media_url and
+                                                   ('403' in text or 'Forbidden' in text))
                 if not transient or attempt == attempts:
                     raise
                 if self.task.is_stop_requested() or self._cancel_requested:
@@ -471,7 +579,7 @@ class DownloadWorker(QRunnable):
         # would then be reported as a completed download.
         total = self._media_duration(path)
         if total is not None and start >= total - 0.05:
-            raise RuntimeError(self.translator.translate('trim_out_of_range').format(
+            raise RuntimeError(self._task_message('trim_out_of_range',
                 duration=format_timecode(total)))
 
         cmd = [self.ffmpeg_path, '-y', '-ss', f'{start:.3f}']
@@ -479,9 +587,13 @@ class DownloadWorker(QRunnable):
             cmd += ['-to', f'{end:.3f}']
         # Перекодируем, а не копируем: копирование режет по опорным кадрам и
         # уезжает от заданного момента на несколько секунд.
-        cmd += ['-i', path, '-map', '0', '-dn', '-ignore_unknown',
-                '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast',
-                '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out_path]
+        if ext.lower() == '.mp3':
+            bitrate = self.task.choice.split('-')[1] if self.task.choice.startswith('mp3-') else '192'
+            cmd += ['-i', path, '-vn', '-c:a', 'libmp3lame', '-b:a', bitrate + 'k', out_path]
+        else:
+            cmd += ['-i', path, '-map', '0', '-dn', '-ignore_unknown',
+                    '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast',
+                    '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out_path]
 
         duration = (end - start) if end is not None else None
         try:
@@ -499,7 +611,7 @@ class DownloadWorker(QRunnable):
         if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
             if os.path.exists(out_path):
                 os.remove(out_path)
-            raise RuntimeError(self.translator.translate('trim_empty_result'))
+            raise RuntimeError(self._task_message('trim_empty_result'))
 
         os.replace(out_path, path)
         return path
@@ -660,6 +772,11 @@ class DownloadWorker(QRunnable):
     def is_certificate_error(message):
         return is_certificate_error(message)
 
+    def _task_message(self, key, **values):
+        self.task.error_key = key
+        self.task.error_values = values
+        return self.translator.translate(key).format(**values)
+
     def _explain_error(self, message):
         """Дополняет ошибку подсказкой про Deno, если она про JS.
 
@@ -667,18 +784,69 @@ class DownloadWorker(QRunnable):
         ничего не объясняют.
         """
         if is_certificate_error(message):
-            return f"{message}\n\n{self.translator.translate('cert_error_hint')}"
+            return self.translator.translate('cert_error_hint')
+        if self.task.error_key:
+            return self.translator.translate(self.task.error_key).format(**self.task.error_values)
+        hint = error_hint(message, self.translator, embedded=bool(self.task.media_url))
+        if hint:
+            return hint
         lowered = message.lower()
         looks_like_js = any(marker in lowered for marker in self._JS_FAILURE_MARKERS)
-        if not looks_like_js or 'youtube' not in (self.task.platform or '').lower():
-            return message
-        if shutil.which('deno'):
-            return message
-        return self.translator.translate('deno_hint').format(message=message)
+        if looks_like_js and 'youtube' in (self.task.platform or '').lower() and not shutil.which('deno'):
+            return self._task_message('err_deno')
+        return self.translator.translate('download_failed')
 
     def _record_final_path(self, path):
         self._final_path = path
         self.task.update_current_paths(filename=path)
+
+    def _save_thumbnail(self, directory):
+        # Never use the scaled card pixmap as the saved file.
+        video_id = youtube_id(self.task.url)
+        urls = [self.task.selected_image] if self.task.selected_image else thumbnail_candidates(self.task)
+        self.task.update_progress(5, self.translator.translate('saving_thumbnail'))
+        last_error = None
+        for url in dict.fromkeys(urls):
+            if self.task.is_stop_requested():
+                raise yt_dlp.utils.DownloadCancelled()
+            try:
+                self._image_worker = ThumbnailWorker(url, self.task, self.settings)
+                data = self._image_worker._download()
+                image, ext = decode_preview(data)
+                if image.isNull():
+                    continue
+            except (requests.RequestException, ValueError, RuntimeError, TimeoutError) as exc:
+                last_error = exc
+                logger.debug('Thumbnail unavailable at %s: %s', safe_url(url), scrub(exc))
+                continue
+            finally:
+                self._image_worker = None
+            if self.task.is_stop_requested():
+                raise yt_dlp.utils.DownloadCancelled()
+            stem = 'YouTube ' + video_id if video_id else yt_dlp.utils.sanitize_filename(
+                f'{self.task.title[:100]} [{self.task.video_id}]')
+            for n in range(1, 10001):
+                suffix = f' ({n})' if n > 1 else ''
+                path = os.path.join(directory, f'{stem}{suffix}.{ext}')
+                try:
+                    output = open(path, 'xb')
+                except FileExistsError:
+                    continue
+                self._owned_paths.add(path)
+                with output:
+                    output.write(data)
+                if self.task.is_stop_requested():
+                    raise yt_dlp.utils.DownloadCancelled()
+                self.task.format_label = f'{ext.upper()} · {image.width()} × {image.height()}'
+                self.signals.thumbnail_loaded.emit(QPixmap.fromImage(image))
+                self.task.set_completed(path)
+                return
+            raise FileExistsError(path)
+        if self.task.is_stop_requested():
+            raise yt_dlp.utils.DownloadCancelled()
+        if last_error and (is_certificate_error(last_error) or error_hint(last_error, self.translator)):
+            raise last_error
+        raise RuntimeError(self._task_message('thumbnail_unavailable'))
 
     def _video_postprocessors(self):
         """Что делать с контейнером скачанного видео.
@@ -701,6 +869,7 @@ class DownloadWorker(QRunnable):
 
     def run(self):
         temp = TempFiles()
+        stage = None
         try:
             platform = self.task.platform.lower().replace(' ', '_').replace('(', '').replace(')', '')
             quality_key = f'quality_{platform}'
@@ -708,7 +877,17 @@ class DownloadWorker(QRunnable):
             save_path = self.settings.value('save_path', '')
             if not save_path or not os.path.isdir(save_path):
                 save_path = self._default_save_path()
+            save_path = paths.season_directory(save_path, self.task.season_folder)
             self.task.save_path = save_path
+            if self.task.choice == 'thumbnail':
+                self._save_thumbnail(save_path)
+                return
+            chosen_format = format_selector(self.task.choice, chosen_format)
+            if (self.task.media_url and self.task.choice.isdigit()
+                    and 0 < self.task.fixed_height <= int(self.task.choice)):
+                # Individual HLS renditions lack height metadata in yt-dlp.
+                # The player confirmed this rendition's dimensions during playback.
+                chosen_format = 'best'
             ydl_opts = {
                 'outtmpl': os.path.join(save_path, '%(title)s [%(id)s].%(ext)s'),
                 'progress_hooks': [self.progress_hook],
@@ -728,7 +907,22 @@ class DownloadWorker(QRunnable):
                 # карточки: с общим прогрессом и одним именем файла на всех.
                 'noplaylist': True,
             }
-            ydl_opts.update(download_options(self.settings, temp))
+            ydl_opts.update(download_options(self.settings, temp, account=not self.task.media_url))
+            if self.task.media_url:
+                ydl_opts.pop("nocheckcertificate", None)
+                # A missing HLS fragment would leave a hole in a film or episode.
+                ydl_opts['skip_unavailable_fragments'] = False
+                if self.task.player_identity:
+                    ydl_opts['retries'] = 2
+                    ydl_opts['fragment_retries'] = 1
+                    # A failed parallel HLS fragment can close the shared output while
+                    # another fragment is still writing, masking the original HTTP error.
+                    ydl_opts['concurrent_fragment_downloads'] = 1
+                    # A different host may expose a different segment layout under the same filename.
+                    if self.task.player_failures:
+                        ydl_opts['continuedl'] = False
+            if self.task.media_headers or self.task.referer:
+                ydl_opts['http_headers'] = self.task.media_headers or {'Referer': self.task.referer}
             # Only pass ffmpeg_location when we actually have one: handing
             # yt-dlp a None makes it treat "None" as a path instead of falling
             # back to its own discovery.
@@ -742,20 +936,52 @@ class DownloadWorker(QRunnable):
                 chosen_format = self.task.format_override
 
             video_only_mode = chosen_format == 'video_only_stripped'
+            audio_mode = self.task.choice in AUDIO or str(chosen_format).startswith('bestaudio')
+            if self.task.media_url or audio_mode or self.task.choice != 'auto' or self.task.format_override:
+                # A different stream or conversion must not reuse another quality on disk.
+                tag = self.task.choice + '-' if audio_mode or video_only_mode else ''
+                if self.task.media_url:
+                    # Different episodes often all have the same generic name, e.g. master.m3u8.
+                    tag += hashlib.sha256(self.task.media_url.encode()).hexdigest()[:10] + '-'
+                title = '%(title).120s'
+                if self.task.media_title:
+                    title = yt_dlp.utils.sanitize_filename(self.task.media_title[:95]).replace('%', '_')
+                ydl_opts['outtmpl'] = os.path.join(
+                    save_path, f'{title} [%(id).36s] [{tag}%(format_id)s].%(ext)s')
+            if self.task.season_folder and self.task.episode_number:
+                # The folder already identifies the show and dub. Signed CDN URLs expire.
+                number = self.task.episode_number
+                if not re.fullmatch(r'(?:S[0-9]+)?E[0-9]+', number):
+                    raise ValueError('Invalid episode number')
+                suffix = f' [max-{self.task.choice}p]' if self.task.choice.isdigit() else ''
+                ydl_opts['outtmpl'] = os.path.join(save_path.replace('%', '%%'), number + suffix + '.%(ext)s')
+            if (not audio_mode and not video_only_mode and not self.task.media_url
+                    and (platform == 'coub' or coub.is_coub(self.task.url))):
+                self._require_ffmpeg()
+                stage = tempfile.TemporaryDirectory(dir=save_path, prefix='.umd-coub-', ignore_cleanup_errors=True)
+                ydl_opts['outtmpl'] = os.path.join(stage.name.replace('%', '%%'), '%(title).100s [%(id)s].%(ext)s')
+                if not self.task.format_override and not self.task.choice.isdigit():
+                    # Coub marks its HTML5 tracks as video-only and audio-only.
+                    chosen_format = 'bestvideo+bestaudio/best'
             if video_only_mode:
                 ydl_opts['format'] = 'bestvideo[ext=mp4]/bestvideo/best'
                 ydl_opts['postprocessors'] = self._video_postprocessors()
-            elif chosen_format in ['bestaudio/best', 'bestaudio'] or str(chosen_format).startswith('bestaudio'):
+            elif self.task.choice == 'original' and self.task.audio_formats:
+                ydl_opts['format'] = self.task.audio_stream or 'bestaudio'
+            elif audio_mode:
+                self._require_ffmpeg()
+                bitrate = self.task.choice.split('-')[1] if self.task.choice.startswith('mp3-') else '192'
                 ydl_opts['format'] = chosen_format
-                ydl_opts['postprocessors'] = [{
-                    'key': 'FFmpegExtractAudio',
-                    'preferredcodec': 'mp3',
-                    'preferredquality': '192',
-                }]
+                processor = {'key': 'FFmpegExtractAudio', 'preferredcodec': 'best'}
+                if self.task.choice != 'original':
+                    processor.update(preferredcodec='mp3', preferredquality=bitrate)
+                ydl_opts['postprocessors'] = [processor]
             else:
                 ydl_opts['format'] = chosen_format
                 ydl_opts['postprocessors'] = self._video_postprocessors()
-            ydl_opts.update(subtitle_options(self.settings))
+            if not audio_mode:
+                opts = self.task.subtitle_opts
+                ydl_opts.update(subtitle_options(self.settings) if opts is None else opts)
             # Настоящий путь к готовому файлу приходит из post_hooks: yt-dlp
             # зовёт их последними, уже после всей постобработки, и передаёт
             # info_dict['filepath']. Раньше имя предсказывалось заранее —
@@ -774,13 +1000,13 @@ class DownloadWorker(QRunnable):
             self.task.update_progress(1, self.translator.translate('progress_fetching_info'))
 
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(self.task.url, download=False)
+                info = ydl.extract_info(self.task.media_url or self.task.url, download=False)
                 predicted_filepath = ydl.prepare_filename(info)
-                if self.task.has_clip and not video_only_mode:
+                if self.task.has_clip and not video_only_mode and stage is None:
                     # Cheaper to refuse now than after downloading the whole video.
                     known = info.get('duration') or self.task.duration
                     if known and (self.task.clip_start or 0.0) >= known - 0.05:
-                        raise RuntimeError(self.translator.translate('trim_out_of_range').format(
+                        raise RuntimeError(self._task_message('trim_out_of_range',
                             duration=format_timecode(known)))
                 if self.task.is_stop_requested() or self._cancel_requested:
                     raise yt_dlp.utils.DownloadCancelled("Download stopped before start.")
@@ -789,6 +1015,24 @@ class DownloadWorker(QRunnable):
                 # Хук не срабатывает, если файл уже был скачан ранее; тогда
                 # опираемся на предсказание, как и раньше.
                 final_filepath = self._final_path or predicted_filepath
+                if stage is not None:
+                    self.task.set_status(self.task.Status.PROCESSING)
+                    label = self.translator.translate('coub_processing')
+
+                    def render(cmd, seconds):
+                        if self.task.is_stop_requested() or self._cancel_requested:
+                            raise yt_dlp.utils.DownloadCancelled()
+                        self._run_ffmpeg_with_progress(cmd, label, seconds, 96, 3)
+
+                    try:
+                        outputs = coub.render_versions(final_filepath, save_path, self.task.coub_mode,
+                                                       self.ffmpeg_path, render)
+                    except (ValueError, KeyError) as exc:
+                        raise RuntimeError(self._task_message('coub_missing')) from exc
+                    self.task.coub_outputs = list(outputs.values())
+                    self.task.coub_looped = 'loop' in outputs
+                    final_filepath = self.task.coub_outputs[0]
+                    self.task.duration = self._media_duration(final_filepath) or self.task.duration
                 if video_only_mode:
                     try:
                         self.task.update_progress(98, self.translator.translate('progress_stripping_audio'))
@@ -805,22 +1049,32 @@ class DownloadWorker(QRunnable):
                         # The full video is already on disk; deleting it for a failed
                         # cut would force the user to download it again.
                         logger.error(f"Clip cut failed for {safe_url(self.task.url)}: {scrub(e)}")
+                        self.task.warning_key = 'trim_failed_kept_full'
                         self.task.warning_message = self.translator.translate('trim_failed_kept_full')
-                elif self.settings.value('video_container_policy', 'remux', type=str) == 'convert':
+                elif not audio_mode and self.settings.value('video_container_policy', 'remux', type=str) == 'convert':
                     try:
                         final_filepath = self._convert_to_mp4(final_filepath)
                     except Exception as e:
                         logger.error(f"Convert to mp4 failed for {safe_url(self.task.url)}: {scrub(e)}")
                         raise
                 if not self.task.is_stop_requested() and not self._cancel_requested:
-                    self.task.set_completed(final_filepath)
+                    if not final_filepath or not os.path.isfile(final_filepath) or not os.path.getsize(final_filepath):
+                        raise FileNotFoundError('Output file missing or empty')
+                    if self.task.coub_outputs:
+                        self.task.coub_outputs[0] = final_filepath
+                    self._probe_result(final_filepath)
+                    if not self.task.is_stop_requested():
+                        self.task.set_completed(final_filepath)
         except yt_dlp.utils.DownloadCancelled:
             self.task.set_status(self.task.Status.STOPPED)
         except Exception as e:
             logger.error(f"DownloadWorker error for {safe_url(self.task.url)}: {scrub(traceback.format_exc())}")
-            self.signals.error.emit(self._explain_error(str(e)))
+            self.task.error_details = scrub(e)
+            self.signals.error.emit(self._explain_error(scrub(e)))
         finally:
             temp.close()
+            if stage is not None:
+                stage.cleanup()
             if self.task.status != self.task.Status.COMPLETED:
                 path = self.task.save_path or self._default_save_path()
                 self._cleanup_incomplete(path)

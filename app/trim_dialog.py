@@ -19,6 +19,9 @@ class TrimDialog(QDialog):
         self.setModal(True)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
+        self.setMinimumWidth(440)
 
         hint = QLabel(self.translator.translate('trim_hint'))
         hint.setObjectName('HintLabel')

@@ -96,7 +96,7 @@ QLabel {{
     background: transparent;
     color: {text_secondary};
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 9px 14px;
     text-align: left;
     font-weight: 500;
@@ -110,25 +110,64 @@ QLabel {{
     color: {accent};
     font-weight: 600;
 }}
-#QuickActions {{
-    background: transparent;
+#SubtitleButton {{ padding: 7px 23px 7px 10px; }}
+#SubtitleButton::menu-indicator {{ image: url({arrow}); width: 12px; right: 7px; }}
+#MediaMode {{
+    background: {surface_alt};
+    color: {text_secondary};
+    border: 1px solid {border};
+    border-radius: 0;
+    padding: 5px 12px;
 }}
+#MediaMode[mode="video"] {{ border-top-left-radius: 6px; border-bottom-left-radius: 6px; }}
+#MediaMode[mode="thumbnail"] {{ border-top-right-radius: 6px; border-bottom-right-radius: 6px; }}
+#MediaMode:hover {{ background: {hover}; color: {text}; }}
+#MediaMode:checked {{ background: {accent_bg}; color: {accent}; border-color: {accent_mid}; font-weight: 600; }}
+#PasteButton, #MoreButton {{
+    background: {raised};
+    color: {text};
+    border: 1px solid {border};
+    padding: 6px 10px;
+    border-radius: 6px;
+}}
+#MoreButton {{ padding: 0px; }}
+#MoreButton::menu-indicator {{ image: none; width: 0; height: 0; }}
+#PasteButton:hover, #MoreButton:hover {{ background: {hover}; border-color: {border_strong}; }}
+#RecentLink {{ text-align: left; padding: 9px 14px; }}
+#NavFolder {{ text-align: left; padding: 8px; }}
+#FormatButton {{ color: {accent}; padding: 6px 10px; background: transparent; }}
+#FormatButton:hover {{ background: {accent_bg}; border-color: {accent_mid}; }}
+#ModeButton {{
+    color: {text_secondary};
+    background: {surface_alt};
+    border: 1px solid {border};
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-weight: 600;
+}}
+#ModeButton:hover {{ border-color: {accent}; }}
+#ModeButton:checked {{
+    color: {accent};
+    background: {accent_bg};
+    border-color: {accent};
+}}
+
 
 /* --- заголовки и подписи --- */
 #TitleLabel {{
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 600;
     color: {text};
 }}
 #SectionTitle {{
-    font-size: 14px;
+    font-size: 22px;
     font-weight: 600;
     color: {text};
 }}
 /* Кнопки на карточке: заметные, но легче основных. */
 #CardButton {{
     background: transparent;
-    color: {text_muted};
+    color: {text_secondary};
     border: 1px solid {border};
     border-radius: 6px;
     padding: 3px 10px;
@@ -147,7 +186,7 @@ QLabel {{
     background: transparent;
 }}
 #StatusLabel {{
-    color: {text_muted};
+    color: {text_secondary};
     background: transparent;
 }}
 
@@ -156,7 +195,7 @@ QLabel {{
     background-color: {surface_alt};
     color: {text};
     border: 1px solid {border};
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 9px 12px;
     selection-background-color: {accent_deep};
     selection-color: #ffffff;
@@ -173,7 +212,7 @@ QPushButton {{
     background-color: {raised};
     color: {text};
     border: 1px solid {border};
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 7px 14px;
 }}
 QPushButton:hover {{
@@ -183,16 +222,16 @@ QPushButton:hover {{
 QPushButton:pressed {{
     background-color: {raised_alt};
 }}
-#ActionButton, #AboutButton {{
+#ActionButton {{
     background-color: {accent_deep};
     border: 1px solid {accent_mid};
     color: #ffffff;
-    border-radius: 8px;
-    padding: 8px 18px;
+    border-radius: 6px;
+    padding: 8px 12px;
     font-weight: 600;
 }}
-#ActionButton:hover, #AboutButton:hover {{
-    background-color: {accent_mid};
+#ActionButton:hover {{
+    background-color: #096c64;
 }}
 #ActionButton:disabled {{
     background-color: {surface_alt};
@@ -203,8 +242,8 @@ QPushButton:pressed {{
     background-color: {raised};
     color: {text};
     border: 1px solid {border};
-    border-radius: 8px;
-    padding: 8px 16px;
+    border-radius: 6px;
+    padding: 8px 12px;
 }}
 /* Кнопки только с иконкой, размер 35x35: общий отступ 8px 16px оставил бы
    внутри один пиксель ширины. */
@@ -212,7 +251,7 @@ QPushButton:pressed {{
     background-color: {raised};
     color: {text};
     border: 1px solid {border};
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 0px;
 }}
 #AddUrlButton:hover, #LoadFileButton:hover, #SecondaryButton:hover {{
@@ -224,7 +263,7 @@ QPushButton:pressed {{
     border: none;
     border-radius: 6px;
     padding: 3px;
-    color: {text_muted};
+    color: {text_secondary};
 }}
 #RemoveButton:hover {{
     background-color: {danger};
@@ -237,34 +276,19 @@ QPushButton:pressed {{
     border: none;
     outline: none;
 }}
+#DownloadsList::item {{ border-bottom: 1px solid {border}; }}
 #DownloadItem {{
     background-color: {surface};
-    border: 1px solid {border};
-    border-radius: 10px;
-}}
-#EmptyListItem {{
-    background: transparent;
     border: none;
+    border-bottom: 1px solid {border};
 }}
-#EmptyCard {{
-    background-color: {surface};
-    border: 1px solid {border};
-    border-radius: 12px;
-}}
-#EmptyCard QWidget {{
-    background: transparent;
+#DownloadsList::item:selected, #DownloadItem[selected="true"] {{
+    background-color: {accent_bg};
 }}
 #EmptyTitle {{
-    font-size: 15px;
+    font-size: 22px;
     font-weight: 600;
     color: {text};
-    background: transparent;
-}}
-#BulletsBox {{
-    background: transparent;
-}}
-#RocketEmoji {{
-    background: transparent;
 }}
 #Thumbnail {{
     background-color: {raised};
@@ -272,9 +296,21 @@ QPushButton:pressed {{
     border-radius: 6px;
 }}
 #StatsFrame {{
-    background-color: {surface};
-    border: 1px solid {border};
-    border-radius: 10px;
+    background: transparent;
+    border: none;
+}}
+#CardStart {{
+    padding: 5px 14px;
+    border-radius: 6px;
+    border: 1px solid {accent_deep};
+    color: {accent};
+    background: {accent_bg};
+    font-weight: 600;
+}}
+#CardStart:hover {{ background: {accent_deep}; color: white; }}
+QPushButton:focus, QToolButton:focus, #ModeButton:focus, #CardButton:focus,
+#SecondaryButton:focus, #ActionButton:focus, #NavButton:focus {{
+    border: 1px solid {accent};
 }}
 
 /* --- прогресс --- */
@@ -331,7 +367,7 @@ QComboBox QAbstractItemView {{
     background-color: {raised};
     color: {text};
     border: 1px solid {border};
-    border-radius: 8px;
+    border-radius: 6px;
     selection-background-color: {accent_bg};
     selection-color: {text};
     outline: none;
@@ -378,7 +414,7 @@ QCheckBox::indicator {{
     border-radius: 4px;
 }}
 QRadioButton::indicator {{
-    border-radius: 8px;
+    border-radius: 6px;
 }}
 QCheckBox::indicator:hover, QRadioButton::indicator:hover {{
     border-color: {accent};
@@ -390,30 +426,48 @@ QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
 
 /* --- настройки --- */
 QGroupBox#SettingsGroup {{
-    background-color: {surface};
-    border: 1px solid {border};
-    border-radius: 10px;
-    margin-top: 14px;
-    padding: 16px 12px 12px;
+    border: none;
+    border-top: 1px solid {border};
+    margin-top: 12px;
+    padding: 20px 0 6px;
     font-weight: 600;
+    font-size: 16px;
 }}
 QGroupBox#SettingsGroup::title {{
     subcontrol-origin: margin;
-    left: 12px;
-    padding: 0 6px;
-    color: {accent};
+    left: 0;
+    padding: 0 10px 0 0;
+    background-color: {bg};
+    color: {text};
 }}
-QGroupBox#SettingsGroup QWidget {{
-    background: transparent;
-}}
+QGroupBox#SettingsGroup QLabel {{ background: transparent; }}
 
+#FormatModes::tab {{
+    color: {text_secondary};
+    padding: 8px 18px;
+    margin-right: 7px;
+    background: {surface_alt};
+    border: 1px solid {border};
+    border-radius: 6px;
+    font-weight: 600;
+}}
+#FormatModes::tab:hover {{ border-color: {accent}; }}
+#FormatModes::tab:selected {{ color: {accent}; border-color: {accent}; background: {accent_bg}; }}
+#FormatList {{ border: 1px solid {border}; background: {surface}; }}
+#FormatList::item {{ padding: 4px 10px; border-bottom: 1px solid {border}; }}
+#FormatList::item:hover {{ background: {hover}; }}
+#FormatList::item:selected {{ background: {accent_bg}; color: {text}; }}
 /* --- история --- */
+#HistoryGrid {{ border: none; outline: none; background: {bg}; }}
+#HistoryGrid::item {{ background: {surface}; padding: 5px; margin: 3px; border-radius: 6px; }}
+#HistoryGrid::item:selected {{ background: {accent_bg}; color: {text}; border: 1px solid {accent}; }}
+#HistoryGrid::item:hover {{ background: {hover}; }}
 QTableWidget {{
     background-color: {surface};
     alternate-background-color: {surface_alt};
     color: {text};
     border: 1px solid {border};
-    border-radius: 8px;
+    border-radius: 6px;
     gridline-color: {border};
     outline: none;
 }}
@@ -452,7 +506,7 @@ QHeaderView::section:hover {{
     color: {text_secondary};
 }}
 #AboutAuthorLabel {{
-    color: {text_muted};
+    color: {text_secondary};
 }}
 
 /* --- прокрутка, меню, подсказки --- */
@@ -488,7 +542,7 @@ QMenu {{
     background-color: {raised};
     color: {text};
     border: 1px solid {border};
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 4px;
 }}
 QMenu::item {{

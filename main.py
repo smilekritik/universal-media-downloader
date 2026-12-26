@@ -5,7 +5,7 @@ import os
 from logging.handlers import RotatingFileHandler
 from PyQt6.QtWidgets import QApplication, QMessageBox
 from PyQt6.QtGui import QIcon
-from PyQt6.QtCore import QSettings
+from PyQt6.QtCore import QSettings, Qt
 from app.main_window import MainWindow
 from app.translation import Translator, system_language
 from app.theme_manager import ThemeManager
@@ -41,6 +41,8 @@ def main():
     logger = logging.getLogger(__name__)
 
     try:
+        # The embedded player imports QtWebEngine lazily.
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
         app = QApplication(sys.argv)
 
         settings = QSettings('Magerko', 'UniversalMediaDownloader')
@@ -48,6 +50,8 @@ def main():
         translator = Translator()
         saved_language = settings.value('language', '') or system_language()
         translator.set_language(saved_language)
+        translator.install_qt_translations()
+        translator.language_changed.connect(translator.install_qt_translations)
 
         instance = SingleInstance(paths.user_data_dir())
         if not instance.acquire():

@@ -6,12 +6,14 @@ from datetime import datetime
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
     QPushButton, QLineEdit, QLabel, QHeaderView, QAbstractItemView,
-    QMessageBox, QMenu, QApplication, QFrame
+    QMessageBox, QMenu, QApplication, QFrame, QStackedWidget
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QAction, QDesktopServices
+from PyQt6.QtGui import QAction, QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtCore import QUrl
 
+from .history_grid import HistoryGrid
+from .covers import display_title, platform_name
 from . import paths
 from .safe_text import tooltip
 
@@ -150,7 +152,7 @@ class HistoryManager:
         except Exception as e:
             logger.error(f"Failed to save history: {e}")
 
-    def add_entry(self, url, title, platform, status, file_path=None):
+    def add_entry(self, url, title, platform, status, file_path=None, choice='auto'):
         """Add a new history entry."""
         entry = self._clean_entry({
             # len()+1 repeats an id after any deletion, and removing by id
@@ -161,6 +163,7 @@ class HistoryManager:
             'platform': platform,
             'status': status,
             'file_path': file_path,
+            'choice': choice,
             'date': datetime.now().isoformat()
         })
         self._history.insert(0, entry)  # Add to beginning (newest first)
@@ -198,7 +201,7 @@ class HistoryManager:
 class HistoryTab(QWidget):
     """Tab for displaying download history."""
 
-    redownload_requested = pyqtSignal(str)  # URL to re-download
+    redownload_requested = pyqtSignal(str, str)
 
     def __init__(self, translator, parent=None):
         super().__init__(parent)
@@ -214,6 +217,10 @@ class HistoryTab(QWidget):
         self._save_timer.timeout.connect(self.history_manager.flush)
 
         self.initUI()
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.setInterval(120)
+        self._refresh_timer.timeout.connect(self.load_history)
         self.load_history()
 
     def initUI(self):
@@ -222,10 +229,18 @@ class HistoryTab(QWidget):
         layout.setSpacing(15)
 
         # Header
-        header = QLabel(self.translator.translate('history_title', 'Download History'))
-        header.setObjectName('SectionTitle')
-        header.setStyleSheet('font-size: 18px; font-weight: bold;')
-        layout.addWidget(header)
+        self.heading = QLabel(self.translator.translate('history_title', 'Download History'))
+        self.heading.setObjectName('SectionTitle')
+        head = QHBoxLayout()
+        head.addWidget(self.heading, 1)
+        self.table_button = QPushButton(self.translator.translate('history_list'))
+        self.grid_button = QPushButton(self.translator.translate('history_grid'))
+        for button in (self.table_button, self.grid_button):
+            button.setObjectName('ModeButton')
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            head.addWidget(button)
+        layout.addLayout(head)
 
         # Search and actions bar
         search_bar = QHBoxLayout()
@@ -241,7 +256,7 @@ class HistoryTab(QWidget):
 
         self.btn_refresh = QPushButton(self.translator.translate('refresh', 'Refresh'))
         self.btn_refresh.setObjectName('SecondaryButton')
-        self.btn_refresh.clicked.connect(self.load_history)
+        self.btn_refresh.clicked.connect(self.refresh_covers)
         search_bar.addWidget(self.btn_refresh)
 
         self.btn_clear_all = QPushButton(self.translator.translate('clear_all_history', 'Clear All'))
@@ -267,19 +282,49 @@ class HistoryTab(QWidget):
         # применяется сразу ко всем выделенным.
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setShowGrid(False)
+        self.table.verticalHeader().setDefaultSectionSize(39)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self.show_context_menu)
 
-        # Column widths
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self.copy_shortcut = QShortcut(QKeySequence.StandardKey.Copy, self.table)
+        self.copy_shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+        self.copy_shortcut.activated.connect(lambda: self.copy_links(self.selected_entries()))
 
-        layout.addWidget(self.table)
+        # ResizeToContents measures the entire table on every setItem while visible.
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(0, 155)
+        self.table.setColumnWidth(2, 110)
+        self.table.setColumnWidth(3, 138)
+        self.table.setWordWrap(False)
+
+        self.views = QStackedWidget()
+        self.views.addWidget(self.table)
+        self.grid = HistoryGrid(getattr(self.parent_window, 'settings', None))
+        self.views.addWidget(self.grid)
+        self.empty_state = QLabel()
+        self.empty_state.setObjectName('HintLabel')
+        self.empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.views, 1)
+        layout.addWidget(self.empty_state, 1)
+        self.table_button.clicked.connect(lambda: self.switch_view(False))
+        self.grid_button.clicked.connect(lambda: self.switch_view(True))
+        self.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.grid.customContextMenuRequested.connect(self.show_context_menu)
+        self.grid.itemDoubleClicked.connect(lambda item: self.open_file(item.data(Qt.ItemDataRole.UserRole)))
+        self.table.cellDoubleClicked.connect(lambda row, col: self.open_file(
+            self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)))
+        self.grid_copy = QShortcut(QKeySequence.StandardKey.Copy, self.grid)
+        self.grid_copy.setContext(Qt.ShortcutContext.WidgetShortcut)
+        self.grid_copy.activated.connect(lambda: self.copy_links(self.selected_entries()))
+        self.settings = getattr(self.parent_window, 'settings', None)
+        grid = bool(self.settings and self.settings.value('history_grid', False, type=bool))
+        self.views.setCurrentIndex(int(grid))
+        (self.grid_button if grid else self.table_button).setChecked(True)
 
         # Stats bar
         stats_frame = QFrame()
@@ -290,17 +335,48 @@ class HistoryTab(QWidget):
         self.stats_label = QLabel()
         stats_layout.addWidget(self.stats_label)
         stats_layout.addStretch()
+        self.copy_button = QPushButton(self.translator.translate('copy_link'))
+        self.redownload_button = QPushButton(self.translator.translate('redownload'))
+        self.copy_button.clicked.connect(lambda: self.copy_links(self.selected_entries()))
+        self.redownload_button.clicked.connect(lambda: self.redownload_many(self.selected_entries()))
+        stats_layout.addWidget(self.copy_button)
+        stats_layout.addWidget(self.redownload_button)
+        for view in (self.table, self.grid):
+            view.itemSelectionChanged.connect(self._selection_changed)
 
         layout.addWidget(stats_frame)
 
+    def _selection_changed(self):
+        has_links = any(entry.get('url') for entry in self.selected_entries())
+        self.copy_button.setVisible(has_links)
+        self.redownload_button.setVisible(has_links)
+
+    def refresh_covers(self):
+        self.grid.covers.cache.clear()
+        self.load_history()
+
+    def switch_view(self, grid):
+        self.views.setCurrentIndex(int(grid))
+        if self.settings:
+            self.settings.setValue('history_grid', grid)
+        self.load_history()
+
     def load_history(self):
         """Load and display history."""
-        entries = self.history_manager.get_all()
-        self._populate_table(entries)
-        self._update_stats(entries)
+        self._refresh_timer.stop()
+        self._stale = False
+        self.on_search(self.search_input.text())
 
     def _populate_table(self, entries):
         """Populate table with entries."""
+        self.table.setUpdatesEnabled(False)
+        try:
+            self._set_rows(entries)
+        finally:
+            self.table.setUpdatesEnabled(True)
+
+    def _set_rows(self, entries):
+        self.table.clearSelection()
         self.table.setRowCount(len(entries))
 
         for row, entry in enumerate(entries):
@@ -317,29 +393,19 @@ class HistoryTab(QWidget):
             self.table.setItem(row, 0, date_item)
 
             # Title
-            title = str(entry.get('title') or 'Unknown')
-            if len(title) > 60:
-                title = title[:57] + '...'
+            title = display_title(entry['url'], entry['title'])
             title_item = QTableWidgetItem(title)
-            title_item.setToolTip(tooltip(str(entry.get('title') or '')))
+            title_item.setToolTip(tooltip(title + '\n' + entry['url']))
             self.table.setItem(row, 1, title_item)
 
             # Platform
-            platform_item = QTableWidgetItem(str(entry.get('platform') or 'Unknown'))
+            platform_item = QTableWidgetItem(platform_name(entry['url'], entry['platform']))
             self.table.setItem(row, 2, platform_item)
 
             # Status
             status = str(entry.get('status') or 'unknown')
-            status_display = self.translator.translate(f'status_{status}', status.capitalize())
+            status_display = self.translator.translate(f'status_{status}', self.translator.translate('status_unknown'))
             status_item = QTableWidgetItem(status_display)
-
-            # Color code status
-            if status == 'completed':
-                status_item.setForeground(Qt.GlobalColor.darkGreen)
-            elif status == 'error':
-                status_item.setForeground(Qt.GlobalColor.red)
-            elif status == 'stopped':
-                status_item.setForeground(Qt.GlobalColor.darkYellow)
 
             self.table.setItem(row, 3, status_item)
 
@@ -349,14 +415,8 @@ class HistoryTab(QWidget):
         completed = len([e for e in entries if e.get('status') == 'completed'])
         errors = len([e for e in entries if e.get('status') == 'error'])
 
-        self.stats_label.setText(
-            self.translator.translate(
-                'history_stats',
-                f'Total: {total} | Completed: {completed} | Errors: {errors}'
-            ).format(total=total, completed=completed, errors=errors)
-            if '{total}' in self.translator.translate('history_stats', '')
-            else f'Total: {total} | Completed: {completed} | Errors: {errors}'
-        )
+        self.stats_label.setText(self.translator.translate('history_stats').format(
+            total=total, completed=completed, errors=errors))
 
     def on_search(self, text):
         """Handle search input."""
@@ -364,10 +424,22 @@ class HistoryTab(QWidget):
             entries = self.history_manager.search(text)
         else:
             entries = self.history_manager.get_all()
-        self._populate_table(entries)
+        self.views.setVisible(bool(entries))
+        self.empty_state.setVisible(not entries)
+        self.empty_state.setText(self.translator.translate('nothing_found' if text.strip() else 'history_empty'))
+        if self.views.currentWidget() is self.grid:
+            theme = self.settings.value('theme', 'dark') if self.settings else 'dark'
+            self.grid.populate(entries, self.translator, theme)
+        else:
+            self._populate_table(entries)
+        self._update_stats(entries)
+        self._selection_changed()
 
     def selected_entries(self):
         """Записи всех выделенных строк, в порядке таблицы."""
+        if self.views.currentWidget() is self.grid:
+            return [item.data(Qt.ItemDataRole.UserRole) for item in
+                    sorted(self.grid.selectedItems(), key=self.grid.row)]
         rows = sorted({index.row() for index in self.table.selectedIndexes()})
         entries = []
         for row in rows:
@@ -380,11 +452,16 @@ class HistoryTab(QWidget):
 
     def show_context_menu(self, position):
         """Меню для выделенных строк."""
-        row = self.table.rowAt(position.y())
-        if row < 0:
+        view = self.views.currentWidget()
+        item = view.itemAt(position)
+        if item is None:
             return
-        if not self.table.item(row, 0).isSelected():
-            self.table.selectRow(row)
+        if not item.isSelected():
+            view.clearSelection()
+            if view is self.grid:
+                item.setSelected(True)
+            else:
+                self.table.selectRow(item.row())
 
         entries = self.selected_entries()
         if not entries:
@@ -395,33 +472,35 @@ class HistoryTab(QWidget):
         menu = QMenu(self)
 
         redownload_action = QAction(
-            self.translator.translate('redownload', 'Re-download') + suffix, self)
+            self.translator.translate('redownload', 'Re-download') + suffix, menu)
         redownload_action.triggered.connect(lambda: self.redownload_many(entries))
         menu.addAction(redownload_action)
 
         copy_action = QAction(
-            self.translator.translate('copy_link', 'Copy link') + suffix, self)
+            self.translator.translate('copy_link', 'Copy link') + suffix, menu)
         copy_action.triggered.connect(lambda: self.copy_links(entries))
+        copy_action.setEnabled(any(e.get('url') for e in entries))
         menu.addAction(copy_action)
 
         # «Открыть файл» — действие для одной записи: открывать десяток видео
         # разом никто не просит.
         if count == 1:
             entry = entries[0]
-            if entry.get('file_path') and os.path.exists(entry.get('file_path', '')):
+            if entry.get('file_path'):
                 open_action = QAction(
-                    self.translator.translate('open_file', 'Open file'), self)
+                    self.translator.translate('open_file', 'Open file'), menu)
                 open_action.triggered.connect(lambda: self.open_file(entry))
                 menu.addAction(open_action)
 
         menu.addSeparator()
 
         remove_action = QAction(
-            self.translator.translate('remove_from_history', 'Remove from history') + suffix, self)
+            self.translator.translate('remove_from_history', 'Remove from history') + suffix, menu)
         remove_action.triggered.connect(lambda: self.remove_many(entries))
         menu.addAction(remove_action)
 
-        menu.exec(self.table.viewport().mapToGlobal(position))
+        menu.exec(view.viewport().mapToGlobal(position))
+        menu.deleteLater()
 
     def redownload_many(self, entries):
         for entry in entries:
@@ -431,16 +510,25 @@ class HistoryTab(QWidget):
         links = [e.get('url', '') for e in entries if e.get('url')]
         if links:
             QApplication.clipboard().setText('\n'.join(links))
+            self.stats_label.setText(self.translator.translate('history_copied').format(n=len(links)))
+
+    def _forget_unused(self, removed):
+        def keys(entries):
+            return {key for e in entries for key in (e.get('file_path'), e.get('url')) if key}
+        self.grid.covers.forget(keys(removed) - keys(self.history_manager.get_all()))
 
     def remove_many(self, entries):
         for entry in entries:
-            self.remove_entry(entry)
+            self.history_manager.remove_entry(entry['id'])
+        self._forget_unused(entries)
+        self._save_timer.start()
+        self.load_history()
 
     def redownload(self, entry):
         """Re-download the entry."""
         url = entry.get('url')
         if url:
-            self.redownload_requested.emit(url)
+            self.redownload_requested.emit(url, str(entry.get('choice', 'auto')))
 
     def copy_link(self, entry):
         """Copy link to clipboard."""
@@ -450,14 +538,15 @@ class HistoryTab(QWidget):
     def open_file(self, entry):
         """Open the downloaded file."""
         file_path = entry.get('file_path', '')
-        if file_path and os.path.exists(file_path):
-            QDesktopServices.openUrl(QUrl.fromLocalFile(file_path))
+        if not (file_path and os.path.isfile(file_path) and QDesktopServices.openUrl(QUrl.fromLocalFile(file_path))):
+            self.stats_label.setText(self.translator.translate('file_unavailable'))
 
     def remove_entry(self, entry):
         """Remove entry from history."""
         entry_id = entry.get('id')
         if entry_id:
             self.history_manager.remove_entry(entry_id)
+            self._forget_unused([entry])
             self._save_timer.start()
             self.load_history()
 
@@ -470,18 +559,21 @@ class HistoryTab(QWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
+            removed = self.history_manager.get_all()
             self.history_manager.clear()
+            self._forget_unused(removed)
             self.flush()
             self.load_history()
 
-    def add_to_history(self, url, title, platform, status, file_path=None):
+    def add_to_history(self, url, title, platform, status, file_path=None, choice='auto'):
         """Add new entry to history (called from download manager)."""
-        self.history_manager.add_entry(url, title, platform, status, file_path)
+        self.history_manager.add_entry(url, title, platform, status, file_path, choice)
         self._save_timer.start()
         # Rebuilding the table for every finished task is wasted work while the
         # tab is not on screen; it is rebuilt when the tab is shown.
         if self.isVisible():
-            self.load_history()
+            if not self._refresh_timer.isActive():
+                self._refresh_timer.start()
         else:
             self._stale = True
 
@@ -497,11 +589,16 @@ class HistoryTab(QWidget):
 
     def update_translations(self):
         """Update UI translations."""
+        self.heading.setText(self.translator.translate('history_title'))
+        self.table_button.setText(self.translator.translate('history_list'))
+        self.grid_button.setText(self.translator.translate('history_grid'))
         self.search_input.setPlaceholderText(
             self.translator.translate('search_history', 'Search by title or URL...')
         )
         self.btn_refresh.setText(self.translator.translate('refresh', 'Refresh'))
         self.btn_clear_all.setText(self.translator.translate('clear_all_history', 'Clear All'))
+        self.copy_button.setText(self.translator.translate('copy_link'))
+        self.redownload_button.setText(self.translator.translate('redownload'))
 
         self.table.setHorizontalHeaderLabels([
             self.translator.translate('history_date', 'Date'),

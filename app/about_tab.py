@@ -21,7 +21,7 @@ class AboutTab(QWidget):
     def initUI(self):
         layout = QVBoxLayout(self)
         layout.setSpacing(18)
-        layout.setContentsMargins(40, 40, 40, 40)
+        layout.setContentsMargins(28, 28, 28, 28)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         top = QHBoxLayout()
@@ -30,7 +30,7 @@ class AboutTab(QWidget):
         logo_box = QVBoxLayout()
         logo_box.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         self.logo = QLabel()
-        logos_dir = paths.resource_path('assets', 'logos', 'app.png')
+        logos_dir = paths.resource_path('assets', 'icon.png')
         if os.path.exists(logos_dir):
             pm = QPixmap(logos_dir)
             self.logo.setPixmap(
@@ -74,14 +74,14 @@ class AboutTab(QWidget):
 
         buttons_layout = QHBoxLayout()
         buttons_layout.setSpacing(16)
-        buttons_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        buttons_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
 
         self.btn_telegram = QPushButton(self.translator.translate('Telegram'))
-        self.btn_telegram.setObjectName('AboutButton')
+        self.btn_telegram.setObjectName('SecondaryButton')
         self.btn_telegram.clicked.connect(self.on_telegram_clicked)
 
         self.btn_support = QPushButton(self.translator.translate('support_author'))
-        self.btn_support.setObjectName('AboutButton')
+        self.btn_support.setObjectName('SecondaryButton')
         self.btn_support.clicked.connect(self.on_support_clicked)
 
         # Отдельная кнопка для гривны: карты многих украинских банков не
@@ -89,7 +89,7 @@ class AboutTab(QWidget):
         # программу они просто не могут.
         self.btn_support_uah = QPushButton(
             self.translator.translate('support_author_uah', 'Поддержать (₴)'))
-        self.btn_support_uah.setObjectName('AboutButton')
+        self.btn_support_uah.setObjectName('SecondaryButton')
         self.btn_support_uah.clicked.connect(self.on_support_uah_clicked)
 
         buttons_layout.addWidget(self.btn_telegram)
@@ -99,10 +99,10 @@ class AboutTab(QWidget):
         layout.addLayout(buttons_layout)
 
         self.btn_check_updates = QPushButton(self.translator.translate('check_updates'))
-        self.btn_check_updates.setObjectName('SecondaryButton')
+        self.btn_check_updates.setObjectName('ActionButton')
         self.btn_check_updates.clicked.connect(self.on_check_updates_clicked)
         check_row = QHBoxLayout()
-        check_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        check_row.setAlignment(Qt.AlignmentFlag.AlignLeft)
         check_row.addWidget(self.btn_check_updates)
         layout.addLayout(check_row)
 
@@ -111,6 +111,7 @@ class AboutTab(QWidget):
         # в списке может не оказаться.
         self.deno_group = QGroupBox(
             self.translator.translate('deno_title', 'Полный список качеств YouTube'))
+        self.deno_group.setObjectName('SettingsGroup')
         deno_layout = QVBoxLayout(self.deno_group)
 
         self.deno_text = QLabel(self.translator.translate(
@@ -166,6 +167,11 @@ class AboutTab(QWidget):
         self.btn_telegram.setText(self.translator.translate('Telegram'))
         self.btn_support.setText(self.translator.translate('support_author'))
         self.btn_check_updates.setText(self.translator.translate('check_updates'))
+        self.btn_support_uah.setText(self.translator.translate('support_author_uah'))
+        self.deno_group.setTitle(self.translator.translate('deno_title'))
+        self.deno_text.setText(self.translator.translate('deno_text'))
+        self.btn_copy_deno.setText(self.translator.translate('copy_command'))
+        self.refresh_deno_status()
 
     def on_check_updates_clicked(self):
         checker = getattr(self.window(), 'update_checker', None)

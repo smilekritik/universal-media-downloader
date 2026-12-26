@@ -6,6 +6,7 @@ the executable breaks both in a frozen build, where that folder is temporary,
 and under Program Files, where it is not writable.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -70,8 +71,12 @@ def data_dir() -> str:
     return path
 
 
+def default_download_path() -> str:
+    return os.path.join(os.path.expanduser('~'), 'Downloads', 'UMD')
+
+
 def default_download_dir() -> str:
-    path = os.path.join(os.path.expanduser('~'), 'Downloads', 'UMD')
+    path = default_download_path()
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -101,3 +106,32 @@ def subprocess_kwargs() -> dict:
     if os.name == 'nt':
         kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
     return kwargs
+
+
+def season_folder(episode):
+    """Build a single Windows-safe component shared by all episodes of the selection."""
+    def clean(text, limit):
+        text = re.sub(r'[<>:"/\\|?*%\x00-\x1f]+', ' ', text)
+        return ' '.join(text.split())[:limit].strip(' .')
+
+    title = re.split(r'\s+смотреть\s+| \| YummyAnime', episode.get('series_title', ''), flags=re.I)[0]
+    season = episode.get('season') or 0
+    number = f'S{season:02}' if season else ''
+    voice = clean(episode.get('voice', ''), 36)
+    title = clean(title, 82) or 'Series'
+    folder = ' · '.join(filter(None, (title, number, voice)))
+    if re.match(r'^(?:aux|con|prn|nul|com\d|lpt\d)(?:\.|$)', folder, re.I):
+        folder = '_' + folder
+    return folder
+
+
+def season_directory(root, folder):
+    if not folder:
+        return root
+    if os.path.basename(folder) != folder or folder in ('.', '..'):
+        raise ValueError('Invalid season folder')
+    destination = os.path.join(root, folder)
+    if os.path.dirname(os.path.realpath(destination)) != os.path.realpath(root):
+        raise ValueError('Invalid season folder location')
+    os.makedirs(destination, exist_ok=True)
+    return destination

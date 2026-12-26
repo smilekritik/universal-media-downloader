@@ -321,10 +321,11 @@ class UpdateChecker(QObject):
             msg.setIcon(QMessageBox.Icon.Information)
             msg.exec()
         else:
+            logger.warning('yt-dlp update failed: %s', scrub(message))
             QMessageBox.warning(
                 self.parent,
                 self.translator.translate('update_failed', 'Update Failed'),
-                message
+                self.translator.translate('update_install_failed')
             )
 
     def check_deno_installed(self):

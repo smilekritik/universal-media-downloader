@@ -178,7 +178,8 @@ def test_certificate_errors_get_a_hint(qapp):
     worker, task = _worker()
     task.platform = 'Generic'
     assert 'Trust the system certificate store' in worker._explain_error(error)
-    assert worker._explain_error('HTTP Error 404') == 'HTTP Error 404'
+    assert worker._explain_error('HTTP Error 404') == worker.translator.translate('err_missing')
+    assert worker._explain_error('unexpected technical failure') == worker.translator.translate('download_failed')
 
 
 def test_certificate_error_while_fetching_info_is_explained(qapp):
