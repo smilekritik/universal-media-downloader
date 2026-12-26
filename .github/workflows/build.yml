@@ -24,9 +24,9 @@ env:
   # To update: pick a tag at https://github.com/BtbN/FFmpeg-Builds/releases,
   # download the zip, compute its SHA-256 and compare with checksums.sha256
   # published next to it, then change all three values together.
-  FFMPEG_TAG: autobuild-2026-11-18-12-39
-  FFMPEG_ZIP: ffmpeg-N-129046-g3a78197c4c-win64-gpl.zip
-  FFMPEG_SHA256: bda4c0e93eb0bb4354345c1615ae3afb38b540d866806b08042ef580dac241af
+  FFMPEG_TAG: autobuild-2026-12-26-12-40
+  FFMPEG_ZIP: ffmpeg-N-130956-g65a7c554fe-win64-gpl.zip
+  FFMPEG_SHA256: 08ce3754a89c717da68ac1e74020b7655f2f0b612378745e800f9fd4f60c29f7
   INNO_SETUP_VERSION: '6.7.1'
 
 jobs:
@@ -96,6 +96,9 @@ jobs:
         timeout-minutes: 10
         run: python -X faulthandler -m pytest -v -o faulthandler_timeout=90
 
+      - name: Build the Windows player
+        run: ./tools/build-player.ps1
+
       - name: Build
         run: pyinstaller --noconfirm --clean UniversalMediaDownloader.spec
 
@@ -103,7 +106,9 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          $required = @('_internal\ffmpeg.exe', '_internal\ffprobe.exe')
+          $required = @('_internal\ffmpeg.exe', '_internal\ffprobe.exe', '_internal\player\Player.exe',
+                        '_internal\player\Microsoft.Web.WebView2.Core.dll', '_internal\player\Microsoft.Web.WebView2.WinForms.dll',
+                        '_internal\player\WebView2Loader.dll')
           # Every interface language, not just one: a missing file silently
           # falls back to English for everyone who picked that language.
           foreach ($lang in 'en', 'ru', 'uk', 'zh', 'fr', 'es') { $required += "_internal\assets\$lang.json" }

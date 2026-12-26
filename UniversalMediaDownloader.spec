@@ -12,6 +12,8 @@ for tool in ('ffmpeg.exe', 'ffprobe.exe'):
         binaries.append((candidate, '.'))
 
 datas = [('assets', 'assets')]
+if os.path.isfile('vendor/player/Player.exe'):
+    datas.append(('vendor/player', 'player'))
 if os.path.exists('vendor/FFMPEG-LICENSE.txt'):
     datas.append(('vendor/FFMPEG-LICENSE.txt', '.'))
 
