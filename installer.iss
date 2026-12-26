@@ -1,27 +1,27 @@
 ; Installer script for Universal Media Downloader. Build with:
-;   ISCC.exe /DAppVersion=1.2.0 installer.iss
+;   ISCC.exe /DAppVersion=1.3.0 installer.iss
 ; Expects a finished PyInstaller build in dist\UniversalMediaDownloader\.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 
-#define AppName "Universal Media Downloader"
+#define AppName "Universal Media Downloader (smilekritik)"
 #define AppShortName "UniversalMediaDownloader"
-#define AppPublisher "Magerko"
-#define AppURL "https://github.com/Magerko/universal-media-downloader"
+#define AppPublisher "smilekritik"
+#define AppURL "https://github.com/smilekritik/universal-media-downloader"
 #define AppExeName "UniversalMediaDownloader.exe"
 
 [Setup]
-; Keep this GUID stable forever - it is how Windows recognises an upgrade of an
-; existing install rather than a second copy.
-AppId={{4CEAAEA2-B4C9-4C47-9F31-898CB40CAFCA}
+; Keep the fork's installer identity and location separate from upstream.
+; Future releases of this fork must reuse the same GUID.
+AppId={{A59836BF-8EF9-42C5-BDA0-2F2D65744F6B}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
-AppSupportURL={#AppURL}/issues
+AppSupportURL={#AppURL}#readme
 AppUpdatesURL={#AppURL}/releases
 VersionInfoVersion={#AppVersion}
 
@@ -30,7 +30,7 @@ VersionInfoVersion={#AppVersion}
 ; people off; without it Windows shows a far milder warning.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-DefaultDirName={autopf}\{#AppShortName}
+DefaultDirName={autopf}\{#AppShortName}-smilekritik
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 

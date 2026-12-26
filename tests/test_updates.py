@@ -30,10 +30,10 @@ def test_skipped_version_stays_silent_but_a_newer_one_does_not():
 
 
 def test_release_from_api():
-    ok = release_from_api({'tag_name': 'v1.2.0',
-                           'html_url': 'https://github.com/Magerko/universal-media-downloader/releases/tag/v1.2.0'})
-    assert ok == ('1.2.0', 'https://github.com/Magerko/universal-media-downloader/releases/tag/v1.2.0')
-    # A link that does not point at GitHub is replaced, never opened.
+    page = 'https://github.com/smilekritik/universal-media-downloader/releases/tag/v1.3.0'
+    assert release_from_api({'tag_name': 'v1.3.0', 'html_url': page}) == ('1.3.0', page)
+    upstream = 'https://github.com/Magerko/universal-media-downloader/releases/tag/v1.3.0'
+    assert release_from_api({'tag_name': 'v1.3.0', 'html_url': upstream})[1] == RELEASES_PAGE
     assert release_from_api({'tag_name': 'v1.2.0', 'html_url': 'http://evil.example/x'})[1] == RELEASES_PAGE
     assert release_from_api({'tag_name': 'nightly-foo'}) is None
     assert release_from_api({}) is None
@@ -88,6 +88,7 @@ def _frozen_check(monkeypatch, reply=None, error=None, current='1.2.0'):
     import requests
 
     def fake_get(url, **kwargs):
+        assert url == 'https://api.github.com/repos/smilekritik/universal-media-downloader/releases/latest'
         if error:
             raise error
         return reply

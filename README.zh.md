@@ -27,7 +27,7 @@
 
 ## Windows 版本
 
-查看[此分支的发布页面](https://github.com/smilekritik/universal-media-downloader/releases)或 [GitHub Actions 构建记录](https://github.com/smilekritik/universal-media-downloader/actions)。如果尚无可用的安装包，请按下文说明从源码运行。应用内的更新检查仍指向原项目的发布页面。
+**[下载最新 Windows x64 版本](https://github.com/smilekritik/universal-media-downloader/releases/latest)**。可选择文件名以 `-setup.exe` 结尾的安装包，或完整解压 ZIP 后运行 `UniversalMediaDownloader.exe`。两种版本均包含 FFmpeg。从 1.3.0 起，打包后的程序会在此仓库检查更新。安装目录与原版分开，但设置和历史记录共用，请先关闭另一个版本再启动。
 
 自动选择播放器需要 Microsoft Edge WebView2 Runtime。可用性取决于网页和音轨。受 DRM 保护或要求单独登录的媒体可能无法下载。
 

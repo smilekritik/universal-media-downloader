@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QMessageBox
 from . import paths
 from .logutil import scrub
 from .ydl_options import requests_proxies
-from .version import __version__, RELEASES_API, RELEASES_PAGE
+from .version import __version__, GITHUB_REPO, RELEASES_API, RELEASES_PAGE
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +62,8 @@ def release_from_api(data) -> Optional[tuple]:
     if not tag or parse_version(tag) is None:
         return None
     url = str(data.get('html_url') or '')
-    # The reply is only used to open a page, so refuse anything that is not GitHub.
-    if not url.startswith('https://github.com/'):
+    # Keep packaged builds on the fork's update channel.
+    if url != f'https://github.com/{GITHUB_REPO}/releases/tag/{tag}':
         url = RELEASES_PAGE
     return tag.lstrip('vV'), url
 

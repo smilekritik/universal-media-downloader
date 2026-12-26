@@ -115,7 +115,7 @@ jobs:
           foreach ($f in $required) {
             if (-not (Test-Path "dist\UniversalMediaDownloader\$f")) { throw "$f missing from the build" }
           }
-          $proc = Start-Process dist\UniversalMediaDownloader\UniversalMediaDownloader.exe -PassThru
+          $proc = Start-Process dist\UniversalMediaDownloader\UniversalMediaDownloader.exe -WindowStyle Hidden -PassThru
           Start-Sleep -Seconds 20
           if ($proc.HasExited) { throw "app exited on startup with code $($proc.ExitCode)" }
           Stop-Process -Id $proc.Id -Force
@@ -142,6 +142,19 @@ jobs:
           # builds used to be stamped 0.0.0.
           & $iscc.FullName "/DAppVersion=${{ steps.version.outputs.value }}" installer.iss
           Get-ChildItem installer_output
+
+      - name: Verify the installer on the Windows runner
+        timeout-minutes: 5
+        run: |
+          $setup = Get-Item "installer_output\UniversalMediaDownloader-${{ steps.version.outputs.value }}-setup.exe"
+          $dest = Join-Path $env:RUNNER_TEMP 'umd-install-test'
+          $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/NOICONS', "/DIR=`"$dest`"")
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer returned $($process.ExitCode)" }
+          foreach ($file in @('UniversalMediaDownloader.exe', '_internal\player\Player.exe', '_internal\ffmpeg.exe', '_internal\ffprobe.exe')) {
+            $expected = (Get-FileHash "dist\UniversalMediaDownloader\$file").Hash
+            if ((Get-FileHash "$dest\$file").Hash -ne $expected) { throw "Installed file mismatch: $file" }
+          }
 
       - name: Checksums
         run: |

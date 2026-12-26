@@ -1,11 +1,10 @@
 """Application version and the places it is published.
 
-The version lives here only. Release tags (vX.Y.Z) must match it; the build
-workflow checks that.
+Release tags (vX.Y.Z) and pyproject.toml must match this version.
 """
 
-__version__ = '1.2.0'
+__version__ = '1.3.0'
 
-GITHUB_REPO = 'Magerko/universal-media-downloader'
+GITHUB_REPO = 'smilekritik/universal-media-downloader'
 RELEASES_API = f'https://api.github.com/repos/{GITHUB_REPO}/releases/latest'
 RELEASES_PAGE = f'https://github.com/{GITHUB_REPO}/releases/latest'

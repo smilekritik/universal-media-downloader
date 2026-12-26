@@ -27,7 +27,7 @@
 
 ## Windows builds
 
-Check [this fork’s releases](https://github.com/smilekritik/universal-media-downloader/releases) or look for a Windows build under [Actions](https://github.com/smilekritik/universal-media-downloader/actions). If neither has a build, follow the source instructions below. The in-app release checker still points to the original project.
+**[Download the latest Windows x64 release](https://github.com/smilekritik/universal-media-downloader/releases/latest)**. Choose the setup EXE to install the app or extract the full ZIP and run `UniversalMediaDownloader.exe`. Both include FFmpeg. Starting with 1.3.0 the packaged app checks this fork for updates. The installer uses a separate folder from the original app. The two editions share settings and history, so close one before starting the other.
 
 Automatic player selection needs Microsoft Edge WebView2 Runtime. Availability varies by page and track. DRM-protected video and streams that require a separate login may be unavailable.
 
